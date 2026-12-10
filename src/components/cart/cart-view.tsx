@@ -6,17 +6,19 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  Loader2,
+  Check,
   Minus,
   Plus,
   ShieldCheck,
   ShoppingBag,
-  Tag,
   Trash2,
   Truck,
 } from "lucide-react";
 import type { CartSyncEntry } from "@/app/api/cart/sync/route";
+import { CouponPanel } from "@/components/cart/coupon-panel";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { fetchServerCartQuote } from "@/lib/commerce/quote-client";
+import { inferIndianStateFromPin, isValidIndianPin } from "@/lib/commerce/shipping";
 import type { CartQuote } from "@/lib/types";
 import { formatINR } from "@/lib/utils";
 import { useCartStore } from "@/store/cart-store";
@@ -24,16 +26,26 @@ import { useCartStore } from "@/store/cart-store";
 export function CartView() {
   const hydrated = useHydrated();
   const items = useCartStore((state) => state.items);
+  const appliedCoupon = useCartStore((state) => state.couponCode);
+  const shippingPinCode = useCartStore((state) => state.shippingPinCode);
+  const shippingState = useCartStore((state) => state.shippingState);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
+  const setCouponCode = useCartStore((state) => state.setCouponCode);
+  const clearCoupon = useCartStore((state) => state.clearCoupon);
+  const setShippingLocation = useCartStore((state) => state.setShippingLocation);
+  const clearShippingLocation = useCartStore((state) => state.clearShippingLocation);
   const syncItems = useCartStore((state) => state.syncItems);
   const clear = useCartStore((state) => state.clear);
-  const [coupon, setCoupon] = useState("");
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
+  const [couponError, setCouponError] = useState("");
   const [quoting, setQuoting] = useState(false);
+  const [pinInput, setPinInput] = useState<string | null>(null);
+  const [pinInputError, setPinInputError] = useState("");
   const [syncMap, setSyncMap] = useState<Record<string, CartSyncEntry>>({});
   const [priceNotice, setPriceNotice] = useState(false);
+  const effectivePinInput = pinInput ?? shippingPinCode ?? "";
 
   const localSubtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.unitPricePaise * item.quantity, 0),
@@ -49,7 +61,7 @@ export function CartView() {
     const timer = window.setTimeout(async () => {
       setQuoting(true);
       try {
-        const [syncRes, quoteRes] = await Promise.all([
+        const [syncRes, quoteResult] = await Promise.all([
           fetch("/api/cart/sync", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -61,16 +73,14 @@ export function CartView() {
               })),
             }),
           }).catch(() => null),
-          fetch("/api/cart/quote", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              items: items.map((item) => ({
-                variantId: item.variantId,
-                quantity: item.quantity,
-              })),
-              couponCode: coupon.trim() || null,
-            }),
+          fetchServerCartQuote({
+            items: items.map((item) => ({
+              variantId: item.variantId,
+              quantity: item.quantity,
+            })),
+            couponCode: appliedCoupon,
+            postalCode: shippingPinCode,
+            state: shippingState,
           }),
         ]);
 
@@ -98,15 +108,9 @@ export function CartView() {
           }
         }
 
-        const data = (await quoteRes.json()) as { quote?: CartQuote; message?: string };
-        if (cancelled) return;
-        if (!quoteRes.ok || !data.quote) {
-          setQuote(null);
-          setQuoteError(data.message || "We could not price your cart.");
-          return;
-        }
-        setQuote(data.quote);
-        setQuoteError("");
+        setQuote(quoteResult.quote);
+        setCouponError(quoteResult.couponError);
+        setQuoteError(quoteResult.quoteError);
       } catch {
         if (!cancelled) {
           setQuote(null);
@@ -115,13 +119,69 @@ export function CartView() {
       } finally {
         if (!cancelled) setQuoting(false);
       }
-    }, 250);
+    }, 150);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, hydrated, coupon]);
+  }, [signature, hydrated, appliedCoupon, shippingPinCode, shippingState]);
+
+  function handlePinEstimate(event: React.FormEvent) {
+    event.preventDefault();
+    const cleaned = effectivePinInput.replace(/\D/g, "").slice(0, 6);
+    if (!isValidIndianPin(cleaned)) {
+      setPinInputError("Enter a valid six-digit Indian PIN code.");
+      return;
+    }
+    setPinInputError("");
+    setPinInput(cleaned);
+    setShippingLocation(cleaned, inferIndianStateFromPin(cleaned));
+  }
+
+  function handleClearPinEstimate() {
+    setPinInput("");
+    setPinInputError("");
+    clearShippingLocation();
+  }
+
+  async function handleApplyCoupon(code: string) {
+    if (!code) {
+      setCouponError("Enter a coupon code.");
+      return;
+    }
+    setQuoting(true);
+    try {
+      const result = await fetchServerCartQuote({
+        items: items.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+        couponCode: code,
+        postalCode: shippingPinCode,
+        state: shippingState,
+      });
+      if (result.couponError) {
+        setCouponError(result.couponError);
+        if (result.quote) setQuote(result.quote);
+        return;
+      }
+      if (result.quoteError || !result.quote) {
+        setQuoteError(result.quoteError || "We could not price your cart.");
+        return;
+      }
+      setQuote(result.quote);
+      setCouponError("");
+      setQuoteError("");
+      setCouponCode(result.quote.couponCode ?? code);
+    } catch {
+      setQuoteError("We could not reach the pricing service. Please try again.");
+    } finally {
+      setQuoting(false);
+    }
+  }
+
+  function handleRemoveCoupon() {
+    setCouponError("");
+    clearCoupon();
+  }
 
   if (!hydrated) {
     return (
@@ -154,6 +214,8 @@ export function CartView() {
     const status = syncMap[item.variantId];
     return status && (!status.available || status.issue !== null || item.quantity > item.maxQuantity);
   });
+  const shippingBlocked =
+    quote?.shippingServiceable === false || quote?.shippingMinOrderMet === false;
 
   const totals = quote ?? {
     subtotalPaise: localSubtotal,
@@ -255,9 +317,16 @@ export function CartView() {
                       <Plus size={13} />
                     </button>
                   </div>
-                  <p className="text-sm font-semibold text-[#061322]">
-                    {formatINR(item.unitPricePaise * item.quantity)}
-                  </p>
+                  <div className="flex items-baseline gap-2">
+                    {item.mrpPaise > item.unitPricePaise && (
+                      <p className="text-xs text-[#7d7260] line-through">
+                        {formatINR(item.mrpPaise * item.quantity)}
+                      </p>
+                    )}
+                    <p className="text-sm font-semibold text-[#061322]">
+                      {formatINR(item.unitPricePaise * item.quantity)}
+                    </p>
+                  </div>
                 </div>
                 {(isUnavailable || isOutOfStock || isInsufficient) && (
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#a33a32]/8 px-3 py-2 text-xs text-[#8f322b]" role="alert">
@@ -296,29 +365,113 @@ export function CartView() {
         <aside className="h-fit rounded-xl border border-[#c99a42]/35 bg-[#f7ecd5] p-5 lg:sticky lg:top-[120px]">
           <h2 className="font-display text-2xl text-[#061322]">Order summary</h2>
 
-          <label htmlFor="coupon" className="mt-4 block text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-[#5c5548]">
-            Coupon code
-          </label>
-          <div className="mt-1.5 flex gap-2">
-            <div className="relative flex-1">
-              <Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8b631f]" />
-              <input
-                id="coupon"
-                value={coupon}
-                onChange={(event) => setCoupon(event.target.value.toUpperCase())}
-                placeholder="Enter code"
-                className="field !min-h-[42px] !rounded-lg !bg-white/70 !pl-9 text-sm"
-              />
-            </div>
-          </div>
-          {quoting && (
-            <p className="mt-2 flex items-center gap-1.5 text-[0.68rem] text-[#766b59]">
-              <Loader2 size={12} className="animate-spin" /> Updating totals…
-            </p>
-          )}
+          <CouponPanel
+            key={appliedCoupon ?? "none"}
+            inputId="coupon"
+            appliedCoupon={appliedCoupon}
+            discountPaise={totals.discountPaise}
+            quoting={quoting}
+            couponError={couponError}
+            onApply={handleApplyCoupon}
+            onRemove={handleRemoveCoupon}
+          />
           {quoteError && (
             <p className="mt-2 rounded-lg bg-[#a33a32]/8 px-3 py-2 text-[0.7rem] leading-5 text-[#8f322b]" role="alert">
               {quoteError}
+            </p>
+          )}
+
+          <form onSubmit={handlePinEstimate} className="mt-4 border-t border-[#b98b43]/25 pt-4">
+            <label htmlFor="cart-pin" className="field-label">
+              Delivery PIN code estimate
+            </label>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                id="cart-pin"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={effectivePinInput}
+                onChange={(event) => {
+                  setPinInput(event.target.value.replace(/\D/g, "").slice(0, 6));
+                  if (pinInputError) setPinInputError("");
+                }}
+                placeholder="6-digit PIN"
+                className="field !min-h-[38px] !rounded-lg !bg-white/80 !text-xs"
+              />
+              <button type="submit" className="btn-outline-dark !min-h-[38px] shrink-0 !px-3 !text-xs">
+                Check
+              </button>
+              {shippingPinCode && (
+                <button
+                  type="button"
+                  onClick={handleClearPinEstimate}
+                  className="rounded-lg border border-[#b98b43]/35 px-2.5 text-xs text-[#6f4d1e] hover:bg-[#c99a42]/10"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {pinInputError && (
+              <p className="mt-1.5 text-[0.7rem] text-[#8f322b]" role="alert">
+                {pinInputError}
+              </p>
+            )}
+            {quote?.shippingMessage && (
+              <p
+                className={`mt-2 flex items-start gap-1.5 text-[0.72rem] leading-4 ${
+                  quote.shippingServiceable === false
+                    ? "text-[#8f322b]"
+                    : quote.shippingServiceable === true
+                      ? "text-[#285b43]"
+                      : "text-[#6c6253]"
+                }`}
+                role={quote.shippingServiceable === false ? "alert" : "status"}
+              >
+                {quote.shippingServiceable === true ? (
+                  <Check size={13} className="mt-0.5 shrink-0" />
+                ) : quote.shippingServiceable === false ? (
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                ) : (
+                  <Truck size={13} className="mt-0.5 shrink-0" />
+                )}
+                <span>{quote.shippingMessage}</span>
+              </p>
+            )}
+          </form>
+
+          {quote && quote.freeShippingThresholdPaise > 0 && quote.shippingServiceable !== false && (
+            <div className="mt-3 rounded-lg border border-[#c99a42]/30 bg-white/60 px-3 py-2 text-[0.72rem]">
+              {quote.shippingPaise === 0 ? (
+                <p className="flex items-center gap-1.5 font-medium text-[#285b43]" role="status">
+                  <Check size={13} /> You qualify for free shipping!
+                </p>
+              ) : (
+                <>
+                  <p className="text-[#5c5548]" role="status">
+                    Add <strong className="text-[#061322]">{formatINR(quote.freeShippingRemainingPaise ?? 0)}</strong> more for free shipping
+                  </p>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#e6d5b2]">
+                    <div
+                      className="h-full rounded-full bg-[#8b631f] transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            ((quote.subtotalPaise - quote.discountPaise) / quote.freeShippingThresholdPaise) * 100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {quote && quote.shippingMinOrderMet === false && (
+            <p className="mt-3 rounded-lg bg-[#a33a32]/8 px-3 py-2 text-[0.72rem] leading-5 text-[#8f322b]" role="alert">
+              Minimum order value for this delivery zone is {formatINR(quote.shippingMinOrderPaise ?? 0)}.
             </p>
           )}
 
@@ -329,18 +482,27 @@ export function CartView() {
             </div>
             {totals.discountPaise > 0 && (
               <div className="flex justify-between gap-3 text-[#2f6b4f]">
-                <dt>Coupon discount</dt>
+                <dt>Coupon discount{quote?.couponCode ? ` (${quote.couponCode})` : ""}</dt>
                 <dd className="font-medium">−{formatINR(totals.discountPaise)}</dd>
               </div>
             )}
             <div className="flex justify-between gap-3">
-              <dt className="text-[#5c5548]">Shipping</dt>
+              <dt className="text-[#5c5548]">
+                Shipping
+                {quote?.shippingZoneName ? ` (${quote.shippingZoneName})` : ""}
+              </dt>
               <dd className="font-medium text-[#061322]">
-                {quote ? (totals.shippingPaise === 0 ? "Free" : formatINR(totals.shippingPaise)) : "At checkout"}
+                {quote
+                  ? quote.shippingServiceable === false
+                    ? "Unavailable"
+                    : totals.shippingPaise === 0
+                      ? "Free"
+                      : formatINR(totals.shippingPaise)
+                  : "At checkout"}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-[#5c5548]">Tax (included)</dt>
+              <dt className="text-[#5c5548]">GST (included)</dt>
               <dd className="font-medium text-[#061322]">
                 {quote ? formatINR(totals.taxPaise) : "At checkout"}
               </dd>
@@ -353,9 +515,9 @@ export function CartView() {
             </div>
           </dl>
 
-          {hasBlockingIssue ? (
+          {hasBlockingIssue || shippingBlocked ? (
             <button type="button" disabled className="btn-gold mt-4 w-full cursor-not-allowed opacity-50">
-              Resolve Cart Issues to Checkout
+              {hasBlockingIssue ? "Resolve Cart Issues to Checkout" : "Resolve Delivery Issues to Checkout"}
             </button>
           ) : (
             <Link href="/checkout" className="btn-gold mt-4 w-full">

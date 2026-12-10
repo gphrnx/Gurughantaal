@@ -137,6 +137,17 @@ export async function POST(request: Request) {
       if (code === "INSUFFICIENT_STOCK" || code === "VARIANT_UNAVAILABLE") {
         return jsonError(commerceErrorMessage(code), 409, { code });
       }
+      if (code === "SHIPPING_NOT_SERVICEABLE") {
+        const detail = parts.slice(1).join(":").trim();
+        return jsonError(detail || commerceErrorMessage(code), 422, { code });
+      }
+      if (code === "SHIPPING_MIN_ORDER_NOT_MET") {
+        const minPaise = Number.parseInt(parts[1] ?? "", 10);
+        const msg = Number.isFinite(minPaise) && minPaise > 0
+          ? `Minimum order value for this delivery zone is ₹${(minPaise / 100).toFixed(minPaise % 100 === 0 ? 0 : 2)}.`
+          : commerceErrorMessage(code);
+        return jsonError(msg, 422, { code });
+      }
       if (code.startsWith("COUPON_") || code === "INVALID_ADDRESS") {
         return jsonError(commerceErrorMessage(code), 422, { code });
       }

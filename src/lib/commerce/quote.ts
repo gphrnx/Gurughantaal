@@ -32,6 +32,8 @@ const errorMessages: Record<string, string> = {
   COUPON_PER_CUSTOMER_LIMIT: "That coupon has already been used with this email address.",
   AMOUNT_OVERFLOW: "The order amount exceeds the supported limit.",
   INVALID_ADDRESS: "Please check the delivery address and PIN code.",
+  SHIPPING_NOT_SERVICEABLE: "Delivery is not available for the selected PIN code or state.",
+  SHIPPING_MIN_ORDER_NOT_MET: "Your order does not meet the minimum order value for this delivery zone.",
   QUOTE_CHANGED: "Your order total changed before checkout. Please review the updated summary and confirm.",
   TOO_MANY_LINES: "Your cart contains too many different products.",
   INVALID_CUSTOMER: "Please check the customer details and try again.",
@@ -79,10 +81,20 @@ type RpcQuoteResult = {
   discount_paise: number;
   tax_paise: number;
   shipping_paise: number;
+  base_shipping_paise?: number;
   total_paise: number;
   coupon_code: string | null;
   coupon_id: string | null;
   free_shipping_threshold_paise: number;
+  free_shipping_remaining_paise?: number;
+  total_weight_grams?: number;
+  shipping_serviceable?: boolean | null;
+  shipping_zone_name?: string | null;
+  shipping_estimated_days?: string | null;
+  shipping_charge_type?: "flat" | "weight_based";
+  shipping_message?: string | null;
+  shipping_min_order_paise?: number;
+  shipping_min_order_met?: boolean;
   cod_enabled: boolean;
 };
 
@@ -113,6 +125,8 @@ export async function quoteCart(input: CartInput): Promise<CartQuote> {
     p_items: items,
     p_coupon_code: input.couponCode?.trim() || null,
     p_customer_email: input.customerEmail?.trim().toLowerCase() || null,
+    p_postal_code: input.postalCode?.trim() || null,
+    p_state: input.state?.trim() || null,
   });
 
   if (error) {
@@ -156,10 +170,20 @@ export async function quoteCart(input: CartInput): Promise<CartQuote> {
     discountPaise: rpc.discount_paise,
     taxPaise: rpc.tax_paise,
     shippingPaise: rpc.shipping_paise,
+    baseShippingPaise: rpc.base_shipping_paise ?? rpc.shipping_paise,
     totalPaise: rpc.total_paise,
     couponCode: rpc.coupon_code ?? null,
     couponId: rpc.coupon_id ?? null,
     freeShippingThresholdPaise: rpc.free_shipping_threshold_paise ?? 0,
+    freeShippingRemainingPaise: rpc.free_shipping_remaining_paise ?? 0,
+    totalWeightGrams: rpc.total_weight_grams ?? 0,
+    shippingServiceable: rpc.shipping_serviceable ?? null,
+    shippingZoneName: rpc.shipping_zone_name ?? null,
+    shippingEstimatedDays: rpc.shipping_estimated_days ?? null,
+    shippingChargeType: rpc.shipping_charge_type ?? "flat",
+    shippingMessage: rpc.shipping_message ?? null,
+    shippingMinOrderPaise: rpc.shipping_min_order_paise ?? 0,
+    shippingMinOrderMet: rpc.shipping_min_order_met ?? true,
     codAvailable: Boolean(rpc.cod_enabled),
     warnings: [],
   };

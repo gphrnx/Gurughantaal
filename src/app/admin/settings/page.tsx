@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AlertTriangle, Settings } from "lucide-react";
 import { getCurrentProfile, createAuthClient } from "@/lib/supabase/auth";
 import { formatDate } from "@/lib/utils";
@@ -18,6 +19,8 @@ type SettingsRecord = {
   gstin: string | null;
   flat_shipping_paise: number;
   free_shipping_threshold_paise: number;
+  min_order_paise: number;
+  default_estimated_days: string | null;
   announcement_banner: string | null;
   tax_config: Record<string, unknown> | null;
   social_links: Record<string, string> | null;
@@ -33,7 +36,7 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
   const { data } = await supabase
     .from("store_settings")
     .select(
-      "business_name, logo_url, contact_phone, contact_email, bulk_email, business_address, business_hours, gstin, flat_shipping_paise, free_shipping_threshold_paise, announcement_banner, tax_config, social_links, updated_at",
+      "business_name, logo_url, contact_phone, contact_email, bulk_email, business_address, business_hours, gstin, flat_shipping_paise, free_shipping_threshold_paise, min_order_paise, default_estimated_days, announcement_banner, tax_config, social_links, updated_at",
     )
     .eq("id", true)
     .maybeSingle();
@@ -111,7 +114,12 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
         </section>
 
         <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
-          <h2 className="font-display text-2xl text-[#061322]">Shipping & announcement</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-2xl text-[#061322]">Shipping & announcement</h2>
+            <Link href="/admin/shipping" className="text-xs font-semibold text-[#8b631f] hover:underline">
+              Manage shipping zones &amp; rules →
+            </Link>
+          </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="flatShipping" className="field-label">Flat shipping charge (paise)</label>
@@ -122,6 +130,15 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
               <label htmlFor="freeShipping" className="field-label">Free shipping threshold (paise)</label>
               <input id="freeShipping" name="freeShippingThresholdPaise" type="number" min={0} defaultValue={settings?.free_shipping_threshold_paise ?? 0} className="field" disabled={!canEdit} />
               <p className="mt-1 text-[0.62rem] text-[#857b6a]">Set 0 to disable the threshold.</p>
+            </div>
+            <div>
+              <label htmlFor="minOrder" className="field-label">Minimum order value (paise)</label>
+              <input id="minOrder" name="minOrderPaise" type="number" min={0} defaultValue={settings?.min_order_paise ?? 0} className="field" disabled={!canEdit} />
+              <p className="mt-1 text-[0.62rem] text-[#857b6a]">Set 0 for no store-wide minimum order.</p>
+            </div>
+            <div>
+              <label htmlFor="defaultEstimatedDays" className="field-label">Default estimated delivery duration</label>
+              <input id="defaultEstimatedDays" name="defaultEstimatedDays" defaultValue={settings?.default_estimated_days || ""} placeholder="e.g. 4–7 business days (est.)" className="field" disabled={!canEdit} />
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="announcement" className="field-label">Announcement banner</label>

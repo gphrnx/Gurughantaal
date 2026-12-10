@@ -6,11 +6,13 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatINR(paise: number, options: { showDecimals?: boolean } = {}) {
+  const hasFraction = Math.round(paise) % 100 !== 0;
+  const showDecimals = options.showDecimals ?? hasFraction;
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    minimumFractionDigits: options.showDecimals ? 2 : 0,
-    maximumFractionDigits: options.showDecimals ? 2 : 0,
+    minimumFractionDigits: showDecimals ? 2 : 0,
+    maximumFractionDigits: showDecimals ? 2 : 0,
   }).format(paise / 100);
 }
 

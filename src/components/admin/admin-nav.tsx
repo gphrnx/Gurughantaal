@@ -12,6 +12,7 @@ import {
   Settings,
   ShoppingBag,
   Tag,
+  Truck,
   Users,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ const links = [
   { href: "/admin/inventory", label: "Inventory", icon: Boxes },
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/coupons", label: "Coupons", icon: BadgePercent, adminOnly: true },
+  { href: "/admin/shipping", label: "Shipping", icon: Truck, adminOnly: true },
   { href: "/admin/enquiries", label: "Enquiries", icon: Mail },
   { href: "/admin/content", label: "Content", icon: FileText },
   { href: "/admin/settings", label: "Settings", icon: Settings },

@@ -559,3 +559,33 @@
   - `/admin/products/bulk` verified with all 13 products editable and saving cleanly.
   - Mobile (`390×844`) `/fragrances` verified with zero horizontal overflow.
 - **Status:** **PASS** (Sample dev catalogue retained on `localhost:3001` for manual testing; Razorpay and Resend unconfigured)
+
+
+---
+
+## Phase F3 — Audit, Fix & Verify Pricing, GST and Coupons (2026-12-10)
+
+### 1. Objectives
+- Audit and fix MRP, selling price, discount, subtotal, and GST-inclusive calculations across storefront, cart, checkout, and `quote_cart`.
+- Audit and fix admin coupon creation, editing, activation/deactivation, and validation.
+- Add Apply/Remove coupon UX, persisted coupon state across navigation/refresh, automatic recalculation, and clear validation errors on `/cart` and `/checkout`.
+- Verify live on `http://localhost:3001` (preserving the 13 sample dev products), resolve Playwright failures, and run full lint, typecheck, unit tests, and production build.
+
+### 2. Verified Findings & Fixes
+- **Currency Formatting Precision (`src/lib/utils.ts`):** Updated `formatINR` to show 2 decimal places automatically when `paise % 100 !== 0` (e.g., `−₹29.80`, `₹28.74`, `₹268.20`) instead of rounding to whole rupees.
+- **Persisted Coupon State & Shared UX (`src/store/cart-store.ts`, `src/components/cart/coupon-panel.tsx`, `src/lib/commerce/quote-client.ts`):** Added `couponCode`, `setCouponCode`, and `clearCoupon` to `useCartStore` (`vasudhaiva-cart-v1`); created `CouponPanel` with explicit **Apply** and **Remove** buttons and `fetchServerCartQuote` to preserve server-authoritative totals even when a coupon fails `422` validation.
+- **Cart, Drawer & Checkout (`cart-view.tsx`, `cart-drawer.tsx`, `checkout-form.tsx`):** Added MRP strikethrough on cart items, `Coupon discount (CODE)` and `GST (included)` lines, `customerEmail` on-blur forwarding for per-customer limit checks, and submit blocking when an invalid coupon alert is active.
+- **Admin Coupon Form & Validation (`src/app/admin/coupons/page.tsx`, `src/app/admin/actions.ts`):** Added `key={editing?.id ?? "new"}` to remount the edit form cleanly, rejected `maxDiscount <= 0` before hitting the DB check constraint, and added audit logging to `toggleCouponAction`.
+- **Playwright Fixture Gate (`e2e/phase-f1-catalogue.spec.ts`):** Gated fixture-only tests on `VASUDHAIVA_TEST_FIXTURES === "1"` so live-server Playwright runs cleanly.
+
+### 3. Documentation & Tests
+- Created `docs/production-readiness/PRICING_GST_COUPON_AUDIT.md`.
+- Created `src/lib/__tests__/phase-f3-pricing-coupons.test.tsx` (6 tests) and `e2e/phase-f3-pricing-coupons.spec.ts` (desktop & mobile live verification).
+
+### 4. Tests Executed and Actual Results
+- `npm run lint` (`eslint .`) — **PASS** (0 errors, 0 warnings).
+- `npm run typecheck` (`tsc --noEmit`) — **PASS** (0 errors).
+- `npm test -- --run` (`vitest run`) — **PASS** (11 test files, 83/83 tests passed).
+- `npm run build` (`next build`) — **PASS** (54/54 routes built).
+- `PLAYWRIGHT_BASE_URL=http://localhost:3001 npx playwright test` — **PASS** (52 passed, 8 fixture-gated skipped across `chromium` and `mobile`).
+- **Status:** **PASS** (GST-inclusive pricing, coupons, cart/checkout recalculation, and persistence verified; statutory CGST/SGST/IGST split & live Razorpay payment deferred until merchant GSTIN & Razorpay credentials are configured).

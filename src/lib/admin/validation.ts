@@ -196,3 +196,42 @@ export function sniffImageType(bytes: Uint8Array): "jpg" | "png" | "webp" | "avi
   }
   return null;
 }
+
+export function parsePinCodes(raw: string): { valid: string[]; invalid: string[] } {
+  const valid = new Set<string>();
+  const invalid: string[] = [];
+  for (const token of raw.split(/[\s,;]+/)) {
+    const trimmed = token.trim();
+    if (!trimmed) continue;
+    if (/^[1-9][0-9]{5}$/.test(trimmed)) {
+      valid.add(trimmed);
+    } else {
+      invalid.push(trimmed);
+    }
+  }
+  return { valid: [...valid], invalid };
+}
+
+export function parsePinPrefixes(raw: string): { valid: string[]; invalid: string[] } {
+  const valid = new Set<string>();
+  const invalid: string[] = [];
+  for (const token of raw.split(/[\s,;]+/)) {
+    const trimmed = token.trim();
+    if (!trimmed) continue;
+    if (/^[1-9][0-9]{0,4}$/.test(trimmed)) {
+      valid.add(trimmed);
+    } else {
+      invalid.push(trimmed);
+    }
+  }
+  return { valid: [...valid], invalid };
+}
+
+export function parsePositiveGrams(raw: string, fallback = 500): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return fallback;
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > 100_000) return null;
+  return parsed;
+}

@@ -113,12 +113,45 @@ export type CartQuote = {
   discountPaise: number;
   taxPaise: number;
   shippingPaise: number;
+  baseShippingPaise?: number;
   totalPaise: number;
   couponCode: string | null;
   couponId: string | null;
   freeShippingThresholdPaise: number;
+  freeShippingRemainingPaise?: number;
+  totalWeightGrams?: number;
+  shippingServiceable?: boolean | null;
+  shippingZoneName?: string | null;
+  shippingEstimatedDays?: string | null;
+  shippingChargeType?: "flat" | "weight_based";
+  shippingMessage?: string | null;
+  shippingMinOrderPaise?: number;
+  shippingMinOrderMet?: boolean;
   codAvailable: boolean;
   warnings: string[];
+};
+
+export type ShippingZoneRecord = {
+  id: string;
+  name: string;
+  active: boolean;
+  rule_mode: "allow" | "block";
+  priority: number;
+  states: string[];
+  pin_prefixes: string[];
+  pin_codes: string[];
+  is_default: boolean;
+  charge_type: "flat" | "weight_based";
+  flat_charge_paise: number;
+  base_charge_paise: number;
+  base_weight_grams: number;
+  additional_weight_grams: number;
+  additional_charge_paise: number;
+  free_shipping_threshold_paise: number | null;
+  min_order_paise: number;
+  estimated_days: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type OrderSummary = {

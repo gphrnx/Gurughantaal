@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Minus, Plus, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Minus, Plus, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import { inferIndianStateFromPin } from "@/lib/commerce/shipping";
 import type { ProductVariantView, ProductView } from "@/lib/types";
 import { formatINR, cn } from "@/lib/utils";
 import { useCartStore } from "@/store/cart-store";
@@ -12,6 +13,7 @@ import { useUIStore } from "@/store/ui-store";
 export function ProductPurchasePanel({ product }: { product: ProductView }) {
   const router = useRouter();
   const addItem = useCartStore((state) => state.addItem);
+  const setShippingLocation = useCartStore((state) => state.setShippingLocation);
   const openCart = useUIStore((state) => state.openCart);
   const toast = useUIStore((state) => state.toast);
   const [variantId, setVariantId] = useState(
@@ -21,7 +23,9 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
   const [buying, setBuying] = useState(false);
   const [pin, setPin] = useState("");
   const [pinState, setPinState] = useState<"idle" | "loading" | "done">("idle");
+  const [pinServiceable, setPinServiceable] = useState<boolean | null>(null);
   const [pinMessage, setPinMessage] = useState("");
+  const [pinDetails, setPinDetails] = useState("");
 
   const variant = useMemo(
     () => product.variants.find((entry) => entry.id === variantId) ?? product.variants[0],
@@ -68,7 +72,9 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
     event.preventDefault();
     if (!/^[1-9][0-9]{5}$/.test(pin)) {
       setPinState("done");
+      setPinServiceable(false);
       setPinMessage("Enter a valid six-digit Indian PIN code.");
+      setPinDetails("");
       return;
     }
     setPinState("loading");
@@ -78,11 +84,49 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pinCode: pin, variantId: variant?.id }),
       });
-      const data = (await response.json()) as { message?: string };
+      const data = (await response.json()) as {
+        serviceable?: boolean | null;
+        message?: string;
+        chargeType?: "flat" | "weight_based";
+        flatChargePaise?: number;
+        baseChargePaise?: number;
+        baseWeightGrams?: number;
+        additionalWeightGrams?: number;
+        additionalChargePaise?: number;
+        freeShippingThresholdPaise?: number;
+        minOrderPaise?: number;
+      };
+      setPinServiceable(data.serviceable ?? null);
       setPinMessage(data.message || "Delivery information is not available for this PIN code.");
+      if (data.serviceable === true) {
+        setShippingLocation(pin, inferIndianStateFromPin(pin));
+        const parts: string[] = [];
+        if (data.chargeType === "weight_based") {
+          parts.push(
+            `Shipping from ${formatINR(data.baseChargePaise ?? 0)} (up to ${data.baseWeightGrams ?? 500}g, +${formatINR(data.additionalChargePaise ?? 0)}/${data.additionalWeightGrams ?? 500}g)`,
+          );
+        } else {
+          parts.push(
+            (data.flatChargePaise ?? 0) === 0
+              ? "Free standard shipping"
+              : `Shipping ${formatINR(data.flatChargePaise ?? 0)}`,
+          );
+        }
+        if ((data.freeShippingThresholdPaise ?? 0) > 0) {
+          parts.push(`Free above ${formatINR(data.freeShippingThresholdPaise ?? 0)}`);
+        }
+        if ((data.minOrderPaise ?? 0) > 0) {
+          parts.push(`Min order ${formatINR(data.minOrderPaise ?? 0)}`);
+        }
+        setPinDetails(parts.join(" · "));
+      } else {
+        setPinDetails("");
+      }
       setPinState("done");
     } catch {
+      setPinServiceable(null);
       setPinMessage("We could not check this PIN code. Please try again.");
+      setPinDetails("");
       setPinState("done");
     }
   }
@@ -243,10 +287,29 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
           </button>
         </div>
         {pinState === "done" && (
-          <p className="mt-2 flex items-start gap-2 text-xs leading-5 text-[#5c5548]" role="status">
-            <Check size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
-            {pinMessage}
-          </p>
+          <div
+            className={cn(
+              "mt-2.5 rounded-lg px-3 py-2 text-xs leading-5",
+              pinServiceable === true
+                ? "bg-[#2f6b4f]/10 text-[#285b43]"
+                : pinServiceable === false
+                  ? "bg-[#a33a32]/10 text-[#8f322b]"
+                  : "bg-[#f7ecd5] text-[#5c5548]",
+            )}
+            role={pinServiceable === false ? "alert" : "status"}
+          >
+            <p className="flex items-start gap-2 font-medium">
+              {pinServiceable === true ? (
+                <Check size={14} className="mt-0.5 shrink-0" />
+              ) : pinServiceable === false ? (
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              ) : (
+                <Truck size={14} className="mt-0.5 shrink-0" />
+              )}
+              <span>{pinMessage}</span>
+            </p>
+            {pinDetails && <p className="mt-1 pl-5 text-[0.7rem] opacity-90">{pinDetails}</p>}
+          </div>
         )}
       </form>
     </div>

@@ -49,7 +49,7 @@ const errorMessages: Record<string, string> = {
   code_taken: "That coupon code already exists.",
   invalid_discount: "Enter a percentage between 1 and 100, or a fixed amount above zero.",
   invalid_minimum: "The minimum order amount is invalid.",
-  invalid_max_discount: "The maximum discount is invalid.",
+  invalid_max_discount: "The maximum discount must be greater than zero, or blank.",
   invalid_dates: "The expiry date must be after the start date.",
   invalid_usage_limit: "The usage limit must be a positive number, or blank for unlimited.",
   save_failed: "The coupon could not be saved.",
@@ -114,7 +114,7 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
         </p>
       )}
 
-      <form action={saveCouponAction} className="mt-5 rounded-xl border border-[#c99a42]/30 bg-[#f7ecd5] p-5">
+      <form key={editing?.id ?? "new"} action={saveCouponAction} className="mt-5 rounded-xl border border-[#c99a42]/30 bg-[#f7ecd5] p-5">
           <input type="hidden" name="id" value={editing?.id ?? ""} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 font-display text-2xl text-[#061322]">
@@ -171,7 +171,7 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
                 name="maxDiscountRupees"
                 type="number"
                 step="0.01"
-                min={0}
+                min="0.01"
                 defaultValue={editing?.max_discount_paise ? (editing.max_discount_paise / 100).toFixed(2) : ""}
                 className="field !min-h-[42px]"
                 placeholder="Optional"

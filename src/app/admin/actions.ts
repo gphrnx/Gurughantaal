@@ -19,6 +19,9 @@ import {
   parseBannerText,
   parseIstDateTime,
   parseOptionalEmail,
+  parsePinCodes,
+  parsePinPrefixes,
+  parsePositiveGrams,
   parseShippingPaise,
   parseSocialLinks,
   parseTaxConfig,
@@ -592,6 +595,8 @@ export async function updateSettingsAction(formData: FormData) {
     str(formData, "freeShippingThresholdPaise"),
     100_000_000,
   );
+  const minOrderPaise = parseShippingPaise(str(formData, "minOrderPaise"), 100_000_000) ?? 0;
+  const defaultEstimatedDays = str(formData, "defaultEstimatedDays").slice(0, 80) || null;
   if (flatShippingPaise === null || freeShippingThresholdPaise === null) {
     redirect("/admin/settings?error=invalid_shipping");
   }
@@ -621,6 +626,8 @@ export async function updateSettingsAction(formData: FormData) {
       gstin: str(formData, "gstin") || null,
       flat_shipping_paise: flatShippingPaise,
       free_shipping_threshold_paise: freeShippingThresholdPaise,
+      min_order_paise: minOrderPaise,
+      default_estimated_days: defaultEstimatedDays,
       announcement_banner: parseBannerText(str(formData, "announcementBanner")),
       tax_config: taxConfig,
       social_links: socialLinks,
@@ -635,8 +642,148 @@ export async function updateSettingsAction(formData: FormData) {
     tax_config: taxConfig,
   });
   revalidatePath("/admin/settings");
+  revalidatePath("/admin/shipping");
+  revalidatePath("/cart");
+  revalidatePath("/checkout");
   revalidatePath("/", "layout");
   redirect("/admin/settings?saved=1");
+}
+
+export async function saveShippingZoneAction(formData: FormData) {
+  const { supabase } = await requireAdminClient();
+  const zoneId = str(formData, "id");
+  const name = str(formData, "name").slice(0, 100);
+  if (name.length < 2) {
+    redirect(`/admin/shipping?error=invalid_name${zoneId ? `&edit=${zoneId}` : ""}`);
+  }
+
+  const ruleMode = oneOf(str(formData, "ruleMode"), ["allow", "block"] as const, "allow");
+  const chargeType = oneOf(str(formData, "chargeType"), ["flat", "weight_based"] as const, "flat");
+  const priorityRaw = Number.parseInt(str(formData, "priority") || "100", 10);
+  const priority = Number.isSafeInteger(priorityRaw) ? Math.min(10000, Math.max(0, priorityRaw)) : 100;
+
+  const states = [
+    ...new Set(
+      formData
+        .getAll("states")
+        .map((value) => (typeof value === "string" ? value.trim() : ""))
+        .filter(Boolean),
+    ),
+  ];
+  const parsedPrefixes = parsePinPrefixes(str(formData, "pinPrefixes"));
+  const parsedPins = parsePinCodes(str(formData, "pinCodes"));
+  if (parsedPrefixes.invalid.length > 0 || parsedPins.invalid.length > 0) {
+    redirect(`/admin/shipping?error=invalid_pins${zoneId ? `&edit=${zoneId}` : ""}`);
+  }
+
+  const isDefault = formData.get("isDefault") === "on";
+  const active = formData.get("active") === "on";
+
+  if (ruleMode === "allow" && !isDefault && states.length === 0 && parsedPrefixes.valid.length === 0 && parsedPins.valid.length === 0) {
+    redirect(`/admin/shipping?error=missing_target${zoneId ? `&edit=${zoneId}` : ""}`);
+  }
+  if (ruleMode === "block" && states.length === 0 && parsedPrefixes.valid.length === 0 && parsedPins.valid.length === 0) {
+    redirect(`/admin/shipping?error=missing_target${zoneId ? `&edit=${zoneId}` : ""}`);
+  }
+
+  const flatChargePaise = rupeesToPaise(str(formData, "flatChargeRupees"));
+  const baseChargePaise = rupeesToPaise(str(formData, "baseChargeRupees"));
+  const additionalChargePaise = rupeesToPaise(str(formData, "additionalChargeRupees"));
+  const minOrderPaise = rupeesToPaise(str(formData, "minOrderRupees"));
+  const freeThresholdRaw = str(formData, "freeShippingThresholdRupees");
+  const freeShippingThresholdPaise = freeThresholdRaw === "" ? null : rupeesToPaise(freeThresholdRaw);
+  const baseWeightGrams = parsePositiveGrams(str(formData, "baseWeightGrams"), 500);
+  const additionalWeightGrams = parsePositiveGrams(str(formData, "additionalWeightGrams"), 500);
+
+  if (
+    flatChargePaise === null ||
+    baseChargePaise === null ||
+    additionalChargePaise === null ||
+    minOrderPaise === null ||
+    (freeThresholdRaw !== "" && freeShippingThresholdPaise === null) ||
+    baseWeightGrams === null ||
+    additionalWeightGrams === null
+  ) {
+    redirect(`/admin/shipping?error=invalid_charges${zoneId ? `&edit=${zoneId}` : ""}`);
+  }
+
+  const estimatedDays = str(formData, "estimatedDays").slice(0, 80) || null;
+
+  const payload = {
+    name,
+    active,
+    rule_mode: ruleMode,
+    priority,
+    states,
+    pin_prefixes: parsedPrefixes.valid,
+    pin_codes: parsedPins.valid,
+    is_default: ruleMode === "allow" ? isDefault : false,
+    charge_type: chargeType,
+    flat_charge_paise: flatChargePaise,
+    base_charge_paise: baseChargePaise,
+    base_weight_grams: baseWeightGrams,
+    additional_weight_grams: additionalWeightGrams,
+    additional_charge_paise: additionalChargePaise,
+    free_shipping_threshold_paise: freeShippingThresholdPaise,
+    min_order_paise: minOrderPaise,
+    estimated_days: estimatedDays,
+  };
+
+  if (zoneId && isUuid(zoneId)) {
+    const { error } = await supabase.from("shipping_zones").update(payload).eq("id", zoneId);
+    if (error) redirect(`/admin/shipping?error=save_failed&edit=${zoneId}`);
+    await audit(supabase, "shipping_zone.updated", "shipping_zone", zoneId, { name, ruleMode, active });
+  } else {
+    const { data: created, error } = await supabase
+      .from("shipping_zones")
+      .insert(payload)
+      .select("id")
+      .single();
+    if (error) redirect("/admin/shipping?error=save_failed");
+    await audit(supabase, "shipping_zone.created", "shipping_zone", created?.id ?? "new", {
+      name,
+      ruleMode,
+      active,
+    });
+  }
+
+  revalidatePath("/admin/shipping");
+  revalidatePath("/cart");
+  revalidatePath("/checkout");
+  redirect("/admin/shipping?saved=1");
+}
+
+export async function toggleShippingZoneAction(formData: FormData) {
+  const { supabase } = await requireAdminClient();
+  const id = str(formData, "id");
+  if (!isUuid(id)) redirect("/admin/shipping?error=missing_zone");
+  const nextActive = str(formData, "nextActive") === "true";
+
+  const { error } = await supabase
+    .from("shipping_zones")
+    .update({ active: nextActive })
+    .eq("id", id);
+
+  if (error) redirect("/admin/shipping?error=update_failed");
+  await audit(supabase, "shipping_zone.toggled", "shipping_zone", id, { active: nextActive });
+  revalidatePath("/admin/shipping");
+  revalidatePath("/cart");
+  revalidatePath("/checkout");
+  redirect("/admin/shipping?saved=1");
+}
+
+export async function deleteShippingZoneAction(formData: FormData) {
+  const { supabase } = await requireAdminClient();
+  const id = str(formData, "id");
+  if (!isUuid(id)) redirect("/admin/shipping?error=missing_zone");
+
+  const { error } = await supabase.from("shipping_zones").delete().eq("id", id);
+  if (error) redirect("/admin/shipping?error=delete_failed");
+  await audit(supabase, "shipping_zone.deleted", "shipping_zone", id, {});
+  revalidatePath("/admin/shipping");
+  revalidatePath("/cart");
+  revalidatePath("/checkout");
+  redirect("/admin/shipping?saved=1");
 }
 
 export async function upsertContentAction(formData: FormData) {
@@ -1031,7 +1178,7 @@ export async function saveCouponAction(formData: FormData) {
 
   const maxDiscountRaw = str(formData, "maxDiscountRupees");
   const maxDiscount = maxDiscountRaw === "" ? null : rupeesToPaise(maxDiscountRaw);
-  if (maxDiscount === null && maxDiscountRaw !== "") {
+  if (maxDiscountRaw !== "" && (maxDiscount === null || maxDiscount <= 0)) {
     redirect("/admin/coupons?error=invalid_max_discount");
   }
 
@@ -1117,11 +1264,15 @@ export async function toggleCouponAction(formData: FormData) {
   const { supabase } = await requireAdminClient();
   const id = str(formData, "id");
   if (!id) redirect("/admin/coupons?error=missing_coupon");
+  const nextActive = bool(formData, "active");
   const { error } = await supabase
     .from("coupons")
-    .update({ active: bool(formData, "active") })
+    .update({ active: nextActive })
     .eq("id", id);
   if (error) redirect("/admin/coupons?error=update_failed");
+  await audit(supabase, nextActive ? "coupon.activated" : "coupon.deactivated", "coupon", id, {
+    active: nextActive,
+  });
   revalidatePath("/admin/coupons");
   redirect("/admin/coupons?saved=updated");
 }

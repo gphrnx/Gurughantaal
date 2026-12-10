@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Phase F1 — Storefront Listing & Product Detail (Isolated Fixtures)", () => {
+  test.skip(
+    process.env.VASUDHAIVA_TEST_FIXTURES !== "1",
+    "Isolated fixture suite — run with VASUDHAIVA_TEST_FIXTURES=1",
+  );
   test("listing page renders purchasable, multi-variant, out-of-stock, and preview cards accurately", async ({
     page,
   }) => {

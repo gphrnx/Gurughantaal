@@ -9,6 +9,13 @@ export const cartInputSchema = z.object({
   items: z.array(cartItemSchema).min(1).max(20),
   couponCode: z.string().trim().max(32).optional().nullable(),
   customerEmail: z.string().trim().toLowerCase().email().optional().nullable(),
+  postalCode: z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{5}$/, "Enter a valid six-digit Indian PIN code.")
+    .optional()
+    .nullable(),
+  state: z.string().trim().max(80).optional().nullable(),
 });
 
 export const checkoutAddressSchema = z.object({

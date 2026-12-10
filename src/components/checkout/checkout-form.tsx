@@ -14,9 +14,11 @@ import {
   Lock,
   ShieldCheck,
   ShoppingBag,
-  Tag,
 } from "lucide-react";
+import { CouponPanel } from "@/components/cart/coupon-panel";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { fetchServerCartQuote } from "@/lib/commerce/quote-client";
+import { inferIndianStateFromPin, isValidIndianPin } from "@/lib/commerce/shipping";
 import { indianStates } from "@/lib/indian-states";
 import type { CartQuote } from "@/lib/types";
 import { formatINR } from "@/lib/utils";
@@ -76,12 +78,20 @@ export function CheckoutForm({
   const router = useRouter();
   const hydrated = useHydrated();
   const items = useCartStore((state) => state.items);
+  const appliedCoupon = useCartStore((state) => state.couponCode);
+  const shippingPinCode = useCartStore((state) => state.shippingPinCode);
+  const setCouponCode = useCartStore((state) => state.setCouponCode);
+  const clearCoupon = useCartStore((state) => state.clearCoupon);
+  const setShippingLocation = useCartStore((state) => state.setShippingLocation);
   const clearCart = useCartStore((state) => state.clear);
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
+  const [couponError, setCouponError] = useState("");
   const [quoting, setQuoting] = useState(false);
   const [quoteRefreshTick, setQuoteRefreshTick] = useState(0);
-  const [coupon, setCoupon] = useState("");
+  const [customerEmailForQuote, setCustomerEmailForQuote] = useState<string | null>(null);
+  const [quotePin, setQuotePin] = useState<string | null>(null);
+  const [quoteState, setQuoteState] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState("");
   const [pendingOrder, setPendingOrder] = useState<{ number: string; token: string } | null>(null);
   const [paying, setPaying] = useState(false);
@@ -98,6 +108,8 @@ export function CheckoutForm({
   const {
     register,
     handleSubmit,
+    setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<CheckoutFormValues, unknown, CheckoutFormInput>({
     resolver: zodResolver(checkoutFormSchema),
@@ -121,48 +133,96 @@ export function CheckoutForm({
     },
   });
 
+  const effectivePin = quotePin ?? shippingPinCode ?? "";
+  const validPostalCode = isValidIndianPin(effectivePin) ? effectivePin.trim() : null;
+  const effectiveState = quoteState ?? (validPostalCode ? inferIndianStateFromPin(validPostalCode) : null);
+
+  useEffect(() => {
+    if (!hydrated || !shippingPinCode) return;
+    if (!getValues("address.postalCode")) {
+      setValue("address.postalCode", shippingPinCode);
+      const inferred = inferIndianStateFromPin(shippingPinCode);
+      if (inferred && !getValues("address.state")) {
+        setValue("address.state", inferred);
+      }
+    }
+  }, [hydrated, shippingPinCode, getValues, setValue]);
+
+  const validCustomerEmail = customerEmailForQuote;
+
   const signature = items.map((item) => `${item.variantId}:${item.quantity}`).join("|");
 
   useEffect(() => {
     if (!hydrated || items.length === 0 || !storeReady) return;
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (!cancelled) setQuoting(true);
-    }, 0);
-    fetch("/api/cart/quote", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: items.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
-        couponCode: coupon.trim() || null,
-      }),
-    })
-      .then(async (response) => {
-        const data = (await response.json()) as { quote?: CartQuote; message?: string };
+    const timer = window.setTimeout(async () => {
+      setQuoting(true);
+      try {
+        const result = await fetchServerCartQuote({
+          items: items.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+          couponCode: appliedCoupon,
+          customerEmail: validCustomerEmail,
+          postalCode: validPostalCode,
+          state: effectiveState,
+        });
         if (cancelled) return;
-        if (!response.ok || !data.quote) {
-          setQuote(null);
-          setQuoteError(data.message || "We could not price your cart.");
-          return;
-        }
-        setQuote(data.quote);
-        setQuoteError("");
-      })
-      .catch(() => {
+        setQuote(result.quote);
+        setCouponError(result.couponError);
+        setQuoteError(result.quoteError);
+      } catch {
         if (!cancelled) {
           setQuote(null);
           setQuoteError("We could not reach the pricing service. Please try again.");
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setQuoting(false);
-      });
+      }
+    }, 150);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, hydrated, coupon, storeReady, quoteRefreshTick]);
+  }, [signature, hydrated, appliedCoupon, validCustomerEmail, validPostalCode, effectiveState, storeReady, quoteRefreshTick]);
+
+  async function handleApplyCoupon(code: string) {
+    if (!code) {
+      setCouponError("Enter a coupon code.");
+      return;
+    }
+    setQuoting(true);
+    try {
+      const result = await fetchServerCartQuote({
+        items: items.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+        couponCode: code,
+        customerEmail: validCustomerEmail,
+        postalCode: validPostalCode,
+        state: effectiveState,
+      });
+      if (result.couponError) {
+        setCouponError(result.couponError);
+        if (result.quote) setQuote(result.quote);
+        return;
+      }
+      if (result.quoteError || !result.quote) {
+        setQuoteError(result.quoteError || "We could not price your cart.");
+        return;
+      }
+      setQuote(result.quote);
+      setCouponError("");
+      setQuoteError("");
+      setCouponCode(result.quote.couponCode ?? code);
+    } catch {
+      setQuoteError("We could not reach the pricing service. Please try again.");
+    } finally {
+      setQuoting(false);
+    }
+  }
+
+  function handleRemoveCoupon() {
+    setCouponError("");
+    clearCoupon();
+  }
 
   const localSubtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.unitPricePaise * item.quantity, 0),
@@ -268,6 +328,20 @@ export function CheckoutForm({
     setSubmitError("");
     if (!paymentsEnabled || !storeReady) return;
     if (items.length === 0) return;
+    if (couponError) {
+      setSubmitError("Please remove or fix the coupon code before completing your order.");
+      return;
+    }
+    if (quote?.shippingServiceable === false) {
+      setSubmitError(quote.shippingMessage || "Delivery is not available for the selected PIN code or state.");
+      return;
+    }
+    if (quote?.shippingMinOrderMet === false) {
+      setSubmitError(
+        `Minimum order value for this delivery zone is ${formatINR(quote.shippingMinOrderPaise ?? 0)}.`,
+      );
+      return;
+    }
 
     const idempotencyKey = checkoutOpKey;
     try {
@@ -277,7 +351,7 @@ export function CheckoutForm({
         body: JSON.stringify({
           ...values,
           items: items.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
-          couponCode: coupon.trim() || null,
+          couponCode: quote?.couponCode ?? (couponError ? null : appliedCoupon) ?? null,
           idempotencyKey,
           guestSessionId,
           expectedTotalPaise: quote?.totalPaise ?? null,
@@ -330,7 +404,9 @@ export function CheckoutForm({
   }
 
   const total = quote?.totalPaise ?? localSubtotal;
-  const disabled = !paymentsEnabled || !storeReady || quoting || !quote;
+  const shippingBlocked =
+    quote?.shippingServiceable === false || quote?.shippingMinOrderMet === false;
+  const disabled = !paymentsEnabled || !storeReady || quoting || !quote || shippingBlocked;
 
   return (
     <div className="container-page py-8 sm:py-12">
@@ -367,7 +443,19 @@ export function CheckoutForm({
                 <input id="customerName" autoComplete="name" className="field" {...register("customerName")} />
               </Field>
               <Field label="Email" error={errors.customerEmail?.message} htmlFor="customerEmail">
-                <input id="customerEmail" type="email" inputMode="email" autoComplete="email" className="field" {...register("customerEmail")} />
+                <input
+                  id="customerEmail"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  className="field"
+                  {...register("customerEmail", {
+                    onBlur: (event) => {
+                      const raw = String(event.target.value || "").trim().toLowerCase();
+                      setCustomerEmailForQuote(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw) ? raw : null);
+                    },
+                  })}
+                />
               </Field>
               <Field label="Mobile number" error={errors.customerPhone?.message} htmlFor="customerPhone">
                 <input id="customerPhone" type="tel" inputMode="tel" autoComplete="tel" className="field" {...register("customerPhone")} />
@@ -403,14 +491,37 @@ export function CheckoutForm({
                   maxLength={6}
                   autoComplete="shipping postal-code"
                   className="field"
-                  {...register("address.postalCode")}
+                  {...register("address.postalCode", {
+                    onChange: (event) => {
+                      const val = String(event.target.value || "").replace(/\D/g, "").slice(0, 6);
+                      setQuotePin(val);
+                      if (isValidIndianPin(val)) {
+                        const inferred = inferIndianStateFromPin(val);
+                        setShippingLocation(val, inferred || effectiveState || null);
+                        if (inferred && !getValues("address.state")) {
+                          setValue("address.state", inferred);
+                          setQuoteState(inferred);
+                        }
+                      }
+                    },
+                  })}
                 />
               </Field>
               <Field label="City" error={errors.address?.city?.message} htmlFor="city">
                 <input id="city" autoComplete="shipping address-level2" className="field" {...register("address.city")} />
               </Field>
               <Field label="State" error={errors.address?.state?.message} htmlFor="state">
-                <select id="state" autoComplete="shipping address-level1" className="field" {...register("address.state")}>
+                <select
+                  id="state"
+                  autoComplete="shipping address-level1"
+                  className="field"
+                  {...register("address.state", {
+                    onChange: (event) => {
+                      const nextState = String(event.target.value || "").trim() || null;
+                      setQuoteState(nextState);
+                    },
+                  })}
+                >
                   <option value="">Select state</option>
                   {indianStates.map((state) => (
                     <option key={state} value={state}>
@@ -470,27 +581,54 @@ export function CheckoutForm({
             ))}
           </ul>
 
-          <label htmlFor="checkout-coupon" className="mt-4 block text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-[#5c5548]">
-            Coupon code
-          </label>
-          <div className="relative mt-1.5">
-            <Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8b631f]" />
-            <input
-              id="checkout-coupon"
-              value={coupon}
-              onChange={(event) => setCoupon(event.target.value.toUpperCase())}
-              placeholder="Enter code"
-              className="field !min-h-[42px] !rounded-lg !bg-white/70 !pl-9 text-sm"
-            />
-          </div>
-          {quoting && (
-            <p className="mt-2 flex items-center gap-1.5 text-[0.68rem] text-[#766b59]">
-              <Loader2 size={12} className="animate-spin" /> Updating totals…
-            </p>
-          )}
+          <CouponPanel
+            key={appliedCoupon ?? "none"}
+            inputId="checkout-coupon"
+            appliedCoupon={appliedCoupon}
+            discountPaise={quote?.discountPaise ?? 0}
+            quoting={quoting}
+            couponError={couponError}
+            onApply={handleApplyCoupon}
+            onRemove={handleRemoveCoupon}
+          />
           {quoteError && (
             <p className="mt-2 rounded-lg bg-[#a33a32]/8 px-3 py-2 text-[0.7rem] leading-5 text-[#8f322b]" role="alert">
               {quoteError}
+            </p>
+          )}
+
+          {quote?.shippingMessage && (
+            <div
+              className={`mt-3 rounded-lg px-3 py-2 text-[0.72rem] leading-5 ${
+                quote.shippingServiceable === false
+                  ? "bg-[#a33a32]/10 text-[#8f322b]"
+                  : quote.shippingServiceable === true
+                    ? "bg-[#2f6b4f]/10 text-[#285b43]"
+                    : "bg-white/60 text-[#5c5548]"
+              }`}
+              role={quote.shippingServiceable === false ? "alert" : "status"}
+            >
+              {quote.shippingMessage}
+            </div>
+          )}
+
+          {quote && quote.freeShippingThresholdPaise > 0 && quote.shippingServiceable !== false && (
+            <div className="mt-2.5 rounded-lg border border-[#c99a42]/30 bg-white/60 px-3 py-2 text-[0.72rem]">
+              {quote.shippingPaise === 0 ? (
+                <p className="flex items-center gap-1.5 font-medium text-[#285b43]" role="status">
+                  <Check size={13} /> You qualify for free shipping!
+                </p>
+              ) : (
+                <p className="text-[#5c5548]" role="status">
+                  Add <strong className="text-[#061322]">{formatINR(quote.freeShippingRemainingPaise ?? 0)}</strong> more for free shipping
+                </p>
+              )}
+            </div>
+          )}
+
+          {quote && quote.shippingMinOrderMet === false && (
+            <p className="mt-2.5 rounded-lg bg-[#a33a32]/10 px-3 py-2 text-[0.72rem] leading-5 text-[#8f322b]" role="alert">
+              Minimum order value for this delivery zone is {formatINR(quote.shippingMinOrderPaise ?? 0)}.
             </p>
           )}
 
@@ -501,18 +639,26 @@ export function CheckoutForm({
             </div>
             {quote && quote.discountPaise > 0 && (
               <div className="flex justify-between gap-3 text-[#2f6b4f]">
-                <dt>Coupon discount</dt>
+                <dt>Coupon discount{quote.couponCode ? ` (${quote.couponCode})` : ""}</dt>
                 <dd className="font-medium">−{formatINR(quote.discountPaise)}</dd>
               </div>
             )}
             <div className="flex justify-between gap-3">
-              <dt className="text-[#5c5548]">Shipping</dt>
+              <dt className="text-[#5c5548]">
+                Shipping{quote?.shippingZoneName ? ` (${quote.shippingZoneName})` : ""}
+              </dt>
               <dd className="font-medium text-[#061322]">
-                {quote ? (quote.shippingPaise === 0 ? "Free" : formatINR(quote.shippingPaise)) : "—"}
+                {quote
+                  ? quote.shippingServiceable === false
+                    ? "Unavailable"
+                    : quote.shippingPaise === 0
+                      ? "Free"
+                      : formatINR(quote.shippingPaise)
+                  : "—"}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-[#5c5548]">Tax (included)</dt>
+              <dt className="text-[#5c5548]">GST (included)</dt>
               <dd className="font-medium text-[#061322]">{quote ? formatINR(quote.taxPaise) : "—"}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3 border-t border-[#b98b43]/25 pt-3">

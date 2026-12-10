@@ -14,6 +14,7 @@ export function CartDrawer() {
   const cartOpen = useUIStore((state) => state.cartOpen);
   const closeCart = useUIStore((state) => state.closeCart);
   const items = useCartStore((state) => state.items);
+  const couponCode = useCartStore((state) => state.couponCode);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
   const syncItems = useCartStore((state) => state.syncItems);
@@ -176,9 +177,16 @@ export function CartDrawer() {
                             <Plus size={13} />
                           </button>
                         </div>
-                        <p className="text-sm font-semibold text-[#061322]">
-                          {formatINR(item.unitPricePaise * item.quantity)}
-                        </p>
+                        <div className="flex items-baseline gap-2">
+                          {item.mrpPaise > item.unitPricePaise && (
+                            <p className="text-xs text-[#7d7260] line-through">
+                              {formatINR(item.mrpPaise * item.quantity)}
+                            </p>
+                          )}
+                          <p className="text-sm font-semibold text-[#061322]">
+                            {formatINR(item.unitPricePaise * item.quantity)}
+                          </p>
+                        </div>
                       </div>
                       {(isUnavailable || isOutOfStock || isInsufficient) && (
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#a33a32]/8 px-2.5 py-1.5 text-[0.68rem] text-[#8f322b]" role="alert">
@@ -223,7 +231,9 @@ export function CartDrawer() {
                 </span>
               </div>
               <p className="mt-1 text-[0.68rem] leading-4 text-[#766b59]">
-                Taxes and shipping are confirmed securely on the server before payment.
+                {couponCode
+                  ? `Coupon ${couponCode} is applied — view cart or checkout for your final discounted total.`
+                  : "GST is included in product prices. Final discounts and shipping are confirmed on the server."}
               </p>
               {hasBlockingIssue ? (
                 <button type="button" disabled className="btn-gold mt-4 w-full cursor-not-allowed opacity-50">

@@ -95,3 +95,62 @@ export function evaluatePinServiceability(
     message: `Delivery is not yet configured for PIN code ${pinCode}.`,
   };
 }
+
+export function isValidIndianPin(pinCode: string): boolean {
+  return /^[1-9][0-9]{5}$/.test(pinCode.trim());
+}
+
+export function inferIndianStateFromPin(pinCode: string): string | null {
+  const pin = pinCode.trim();
+  if (!isValidIndianPin(pin)) return null;
+  const p2 = Number.parseInt(pin.slice(0, 2), 10);
+  const p3 = Number.parseInt(pin.slice(0, 3), 10);
+
+  if (p2 === 11) return "Delhi";
+  if (p2 === 12 || p2 === 13) return "Haryana";
+  if (p3 === 160) return "Chandigarh";
+  if (p2 >= 14 && p2 <= 16) return "Punjab";
+  if (p2 === 17) return "Himachal Pradesh";
+  if (p3 === 194) return "Ladakh";
+  if (p2 === 18 || p2 === 19) return "Jammu and Kashmir";
+  if ([244, 246, 247, 248, 249, 262, 263].includes(p3)) return "Uttarakhand";
+  if (p2 >= 20 && p2 <= 28) return "Uttar Pradesh";
+  if (p2 >= 30 && p2 <= 34) return "Rajasthan";
+  if (p3 === 396) return "Dadra and Nagar Haveli and Daman and Diu";
+  if (p2 >= 36 && p2 <= 39) return "Gujarat";
+  if (p3 === 403) return "Goa";
+  if (p2 >= 40 && p2 <= 44) return "Maharashtra";
+  if (p2 >= 45 && p2 <= 48) return "Madhya Pradesh";
+  if (p2 === 49) return "Chhattisgarh";
+  if (p2 === 50) return "Telangana";
+  if (p2 >= 51 && p2 <= 53) return "Andhra Pradesh";
+  if (p2 >= 56 && p2 <= 59) return "Karnataka";
+  if (p3 === 605) return "Puducherry";
+  if (p2 >= 60 && p2 <= 64) return "Tamil Nadu";
+  if (p3 === 682) return "Lakshadweep";
+  if (p2 >= 67 && p2 <= 69) return "Kerala";
+  if (p3 === 737) return "Sikkim";
+  if (p3 === 744) return "Andaman and Nicobar Islands";
+  if (p2 >= 70 && p2 <= 74) return "West Bengal";
+  if (p2 >= 75 && p2 <= 77) return "Odisha";
+  if (p2 === 78) return "Assam";
+  if (p2 >= 80 && p2 <= 85) return "Bihar";
+  return null;
+}
+
+export function calculateWeightBasedShippingPaise(params: {
+  totalWeightGrams: number;
+  baseChargePaise: number;
+  baseWeightGrams: number;
+  additionalWeightGrams: number;
+  additionalChargePaise: number;
+}): number {
+  const baseWeight = Math.max(1, params.baseWeightGrams);
+  const addWeight = Math.max(1, params.additionalWeightGrams);
+  if (params.totalWeightGrams <= baseWeight) {
+    return Math.max(0, params.baseChargePaise);
+  }
+  const extraGrams = params.totalWeightGrams - baseWeight;
+  const extraSlabs = Math.ceil(extraGrams / addWeight);
+  return Math.max(0, params.baseChargePaise) + extraSlabs * Math.max(0, params.additionalChargePaise);
+}
