@@ -52,7 +52,7 @@ export function AdminNav({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
                 }`}
               >
                 <Icon size={16} className={active ? "text-[#d4a653]" : "text-[#8b631f]"} />
-                {link.label}
+                <span className={active ? "text-[#f7dfa4]" : ""}>{link.label}</span>
               </Link>
             </li>
           );

@@ -115,6 +115,8 @@ export async function POST(request: Request) {
       p_coupon_code: parsed.data.couponCode || null,
       p_expected_total_paise: parsed.data.expectedTotalPaise ?? null,
       p_guest_session_hash: guestSessionHash,
+      p_billing_address:
+        parsed.data.billingSameAsShipping === false ? parsed.data.billingAddress ?? null : null,
     });
 
     if (error) {
@@ -148,7 +150,7 @@ export async function POST(request: Request) {
           : commerceErrorMessage(code);
         return jsonError(msg, 422, { code });
       }
-      if (code.startsWith("COUPON_") || code === "INVALID_ADDRESS") {
+      if (code.startsWith("COUPON_") || code === "INVALID_ADDRESS" || code === "INVALID_BILLING_ADDRESS") {
         return jsonError(commerceErrorMessage(code), 422, { code });
       }
       return jsonError(commerceErrorMessage(code), 409, { code });

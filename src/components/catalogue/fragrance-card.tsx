@@ -68,7 +68,7 @@ export function FragranceCard({
         className,
       )}
     >
-      <div className="relative z-[1] text-center">
+      <div className="relative z-[1] flex min-h-[4.25rem] flex-col justify-center text-center sm:min-h-[4.5rem]">
         <h3 className="font-hindi-display text-[1.05rem] font-semibold leading-tight text-[#201d18] sm:text-[1.15rem]">
           {fragrance.hindiName}
         </h3>
@@ -91,16 +91,16 @@ export function FragranceCard({
         </div>
       </Link>
 
-      <p className="relative z-[1] mt-3 text-center text-[0.76rem] leading-[1.45] text-[#5d5344] sm:text-[0.8rem]">
+      <p className="relative z-[1] mt-3 line-clamp-3 min-h-[3.35rem] text-center text-[0.76rem] leading-[1.45] text-[#5d5344] sm:min-h-[3.5rem] sm:text-[0.8rem]">
         {fragrance.description}
       </p>
 
-      <div className="relative z-[1] mt-3 flex flex-wrap items-center justify-center gap-1.5">
-        <span className="badge badge-gold !text-[0.6rem]">{formatLabel}</span>
+      <div className="relative z-[1] mt-3 flex min-h-[2.85rem] flex-wrap content-start items-center justify-center gap-1.5">
+        <span className="badge badge-gold whitespace-nowrap !text-[0.6rem]">{formatLabel}</span>
         {variants.length > 0 && (
           <span
             className={cn(
-              "badge !text-[0.6rem]",
+              "badge whitespace-nowrap !text-[0.6rem]",
               inStock ? "badge-success" : "badge-danger",
             )}
           >
@@ -108,7 +108,7 @@ export function FragranceCard({
           </span>
         )}
         {displayVariant && (
-          <span className="text-[0.66rem] font-medium text-[#6c6253]">
+          <span className="text-center text-[0.66rem] font-medium leading-tight text-[#6c6253]">
             {hasMultipleVariants
               ? `${variants.length} pack sizes`
               : inStock
@@ -121,40 +121,49 @@ export function FragranceCard({
       <div className="relative z-[1] mt-auto pt-3">
         {currentProduct && displayVariant ? (
           <div className="space-y-2.5 border-t border-[#b98b43]/22 pt-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="font-display text-lg font-semibold leading-none text-[#061322]">
+            <div className="flex min-h-[1.35rem] items-baseline justify-between gap-2">
+              <p className="whitespace-nowrap font-display text-lg font-semibold leading-none text-[#061322]">
                 {hasMixedPrices && minPrice !== null
                   ? `From ${formatINR(minPrice)}`
                   : formatINR(displayVariant.pricePaise)}
               </p>
               {displayVariant.mrpPaise > displayVariant.pricePaise && !hasMixedPrices && (
-                <p className="text-[0.68rem] text-[#7d7260] line-through">
+                <p className="whitespace-nowrap text-[0.68rem] text-[#7d7260] line-through">
                   MRP {formatINR(displayVariant.mrpPaise)}
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link href={detailHref} className="btn-outline-dark btn-sm flex-1">
+            <div className="flex flex-col gap-2">
+              <Link
+                href={detailHref}
+                className="btn-outline-dark btn-sm w-full whitespace-nowrap !px-3 !text-[0.76rem] sm:!px-4 sm:!text-[0.8rem]"
+              >
                 View Product
               </Link>
               {showSelectOptions ? (
-                <Link href={detailHref} className="btn-gold btn-sm flex-1">
+                <Link
+                  href={detailHref}
+                  className="btn-gold btn-sm w-full whitespace-nowrap !px-3 !text-[0.76rem] sm:!px-4 sm:!text-[0.8rem]"
+                >
                   Select Options
-                  <ArrowRight size={14} />
+                  <ArrowRight size={14} className="shrink-0" />
                 </Link>
               ) : eligibleVariants.length === 1 ? (
                 <AddToCartButton
                   product={currentProduct}
                   variant={eligibleVariants[0]}
-                  className="flex-1"
+                  className="w-full whitespace-nowrap !px-3 !text-[0.76rem] sm:!px-4 sm:!text-[0.8rem]"
                 />
               ) : null}
             </div>
           </div>
         ) : (
-          <Link href={detailHref} className="btn-gold btn-sm w-full">
+          <Link
+            href={detailHref}
+            className="btn-gold btn-sm w-full whitespace-nowrap !px-3 !text-[0.76rem] sm:!px-4 sm:!text-[0.8rem]"
+          >
             {currentProduct ? "View Product" : "Enquire"}
-            <ArrowRight size={14} />
+            <ArrowRight size={14} className="shrink-0" />
           </Link>
         )}
       </div>
@@ -196,27 +205,27 @@ export function ProductCard({
         )}
       </Link>
       <div className="flex flex-1 flex-col p-4">
-        <p className="font-hindi text-sm text-[#7a571e]">{product.hindiName}</p>
+        <p className="line-clamp-1 font-hindi text-sm text-[#7a571e]">{product.hindiName}</p>
         <Link
           href={`/products/${product.slug}`}
-          className="mt-0.5 font-display text-xl font-semibold leading-tight text-[#061322] hover:text-[#8b631f]"
+          className="mt-0.5 line-clamp-2 min-h-[3.1rem] font-display text-xl font-semibold leading-tight text-[#061322] hover:text-[#8b631f]"
         >
           {product.englishName}
         </Link>
-        <p className="mt-1.5 line-clamp-2 text-[0.78rem] leading-5 text-[#6f6657]">
+        <p className="mt-1.5 line-clamp-2 min-h-[2.5rem] text-[0.78rem] leading-5 text-[#6f6657]">
           {product.shortDescription}
         </p>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 flex min-h-[2.6rem] flex-wrap content-start items-center gap-1.5">
           {product.productType && (
-            <span className="badge badge-gold !text-[0.6rem]">{productTypeLabels[product.productType]}</span>
+            <span className="badge badge-gold whitespace-nowrap !text-[0.6rem]">{productTypeLabels[product.productType]}</span>
           )}
           {variants.length > 0 && (
-            <span className={cn("badge !text-[0.6rem]", inStock ? "badge-success" : "badge-danger")}>
+            <span className={cn("badge whitespace-nowrap !text-[0.6rem]", inStock ? "badge-success" : "badge-danger")}>
               {inStock ? "In stock" : "Out of stock"}
             </span>
           )}
           {displayVariant && (
-            <span className="text-[0.66rem] text-[#7d7260]">
+            <span className="text-[0.66rem] leading-tight text-[#7d7260]">
               {hasMultipleVariants
                 ? `${variants.length} pack sizes`
                 : inStock
@@ -225,17 +234,17 @@ export function ProductCard({
             </span>
           )}
         </div>
-        <div className="mt-auto space-y-2.5 pt-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="mt-auto space-y-2.5 border-t border-[#b98b43]/22 pt-3">
+          <div className="flex min-h-[1.35rem] items-baseline justify-between gap-2">
             {displayVariant ? (
               <>
-                <p className="font-display text-xl font-semibold leading-none text-[#061322]">
+                <p className="whitespace-nowrap font-display text-xl font-semibold leading-none text-[#061322]">
                   {hasMixedPrices && minPrice !== null
                     ? `From ${formatINR(minPrice)}`
                     : formatINR(displayVariant.pricePaise)}
                 </p>
                 {displayVariant.mrpPaise > displayVariant.pricePaise && !hasMixedPrices && (
-                  <p className="text-[0.65rem] text-[#7d7260] line-through">
+                  <p className="whitespace-nowrap text-[0.65rem] text-[#7d7260] line-through">
                     MRP {formatINR(displayVariant.mrpPaise)}
                   </p>
                 )}
@@ -246,16 +255,27 @@ export function ProductCard({
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href={`/products/${product.slug}`} className="btn-outline-dark btn-sm flex-1">
+          <div className="flex flex-col gap-2">
+            <Link
+              href={`/products/${product.slug}`}
+              className="btn-outline-dark btn-sm w-full whitespace-nowrap !px-3 !text-[0.76rem] sm:!px-4 sm:!text-[0.8rem]"
+            >
               View Product
             </Link>
             {hasMultipleVariants ? (
-              <Link href={`/products/${product.slug}`} className="btn-gold btn-sm flex-1">
+              <Link
+                href={`/products/${product.slug}`}
+                className="btn-gold btn-sm w-full whitespace-nowrap !px-3 !text-[0.76rem] sm:!px-4 sm:!text-[0.8rem]"
+              >
                 Select Options
+                <ArrowRight size={14} className="shrink-0" />
               </Link>
             ) : eligibleVariants.length === 1 ? (
-              <AddToCartButton product={product} variant={eligibleVariants[0]} className="flex-1" />
+              <AddToCartButton
+                product={product}
+                variant={eligibleVariants[0]}
+                className="w-full whitespace-nowrap !px-3 !text-[0.76rem] sm:!px-4 sm:!text-[0.8rem]"
+              />
             ) : null}
           </div>
         </div>

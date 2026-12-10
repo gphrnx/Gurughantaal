@@ -35,8 +35,8 @@ export async function POST(request: Request) {
   const limit = await consumeRateLimit({
     key: hashRateLimitKey(`ship:ip:${ip}`),
     scope: "shipping_check",
-    limit: 30,
-    windowSeconds: 300,
+    limit: 60,
+    windowSeconds: 60,
   });
   if (limit.configured && !limit.allowed) {
     return NextResponse.json(

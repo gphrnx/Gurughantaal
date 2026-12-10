@@ -9,7 +9,8 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const hasLiveDb = Boolean(supabaseUrl && serviceRoleKey);
 const screenshotDir =
-  "/Users/priyanshusrivastava/.gemini/antigravity/brain/22137f63-266d-4e9b-a223-dd98226de13a/scratch";
+  process.env.F4_SCREENSHOT_DIR ||
+  "/Users/priyanshusrivastava/.gemini/antigravity/brain/02100b37-0bec-4534-a6c1-5f91285ef618/scratch";
 
 test.describe("Phase F4 — Shipping & Delivery Live Verification", () => {
   test.skip(!hasLiveDb, "Requires live Supabase env (.env.local)");

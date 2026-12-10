@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -12,9 +13,24 @@ import {
   CreditCard,
   Loader2,
   Lock,
+  MapPin,
   ShieldCheck,
   ShoppingBag,
 } from "lucide-react";
+
+export type SavedCheckoutAddress = {
+  id: string;
+  label: string | null;
+  recipient_name: string;
+  phone: string;
+  line1: string;
+  line2: string | null;
+  landmark: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+  is_default: boolean;
+};
 import { CouponPanel } from "@/components/cart/coupon-panel";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { fetchServerCartQuote } from "@/lib/commerce/quote-client";
@@ -71,9 +87,13 @@ function loadRazorpayScript() {
 export function CheckoutForm({
   paymentsEnabled,
   storeReady,
+  initialCustomer = null,
+  savedAddresses = [],
 }: {
   paymentsEnabled: boolean;
   storeReady: boolean;
+  initialCustomer?: { name: string; email: string; phone: string } | null;
+  savedAddresses?: SavedCheckoutAddress[];
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -84,14 +104,22 @@ export function CheckoutForm({
   const clearCoupon = useCartStore((state) => state.clearCoupon);
   const setShippingLocation = useCartStore((state) => state.setShippingLocation);
   const clearCart = useCartStore((state) => state.clear);
+  const defaultSaved = useMemo(
+    () => savedAddresses.find((addr) => addr.is_default) ?? savedAddresses[0] ?? null,
+    [savedAddresses],
+  );
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(defaultSaved?.id ?? null);
+  const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [couponError, setCouponError] = useState("");
   const [quoting, setQuoting] = useState(false);
   const [quoteRefreshTick, setQuoteRefreshTick] = useState(0);
-  const [customerEmailForQuote, setCustomerEmailForQuote] = useState<string | null>(null);
-  const [quotePin, setQuotePin] = useState<string | null>(null);
-  const [quoteState, setQuoteState] = useState<string | null>(null);
+  const [customerEmailForQuote, setCustomerEmailForQuote] = useState<string | null>(
+    initialCustomer?.email?.trim().toLowerCase() || null,
+  );
+  const [quotePin, setQuotePin] = useState<string | null>(defaultSaved?.postal_code ?? null);
+  const [quoteState, setQuoteState] = useState<string | null>(defaultSaved?.state ?? null);
   const [submitError, setSubmitError] = useState("");
   const [pendingOrder, setPendingOrder] = useState<{ number: string; token: string } | null>(null);
   const [paying, setPaying] = useState(false);
@@ -110,25 +138,28 @@ export function CheckoutForm({
     handleSubmit,
     setValue,
     getValues,
+    unregister,
     formState: { errors, isSubmitting },
   } = useForm<CheckoutFormValues, unknown, CheckoutFormInput>({
+    mode: "onTouched",
     resolver: zodResolver(checkoutFormSchema),
     defaultValues: {
-      customerName: "",
-      customerEmail: "",
-      customerPhone: "",
+      customerName: initialCustomer?.name || "",
+      customerEmail: initialCustomer?.email || "",
+      customerPhone: initialCustomer?.phone || "",
       note: "",
       address: {
-        fullName: "",
-        phone: "",
-        email: "",
-        line1: "",
-        line2: "",
-        landmark: "",
-        city: "",
-        state: "",
-        postalCode: "",
+        fullName: defaultSaved?.recipient_name || initialCustomer?.name || "",
+        phone: defaultSaved?.phone || initialCustomer?.phone || "",
+        email: initialCustomer?.email || "",
+        line1: defaultSaved?.line1 || "",
+        line2: defaultSaved?.line2 || "",
+        landmark: defaultSaved?.landmark || "",
+        city: defaultSaved?.city || "",
+        state: defaultSaved?.state || "",
+        postalCode: defaultSaved?.postal_code || "",
       },
+      billingSameAsShipping: true,
       consent: false as true,
     },
   });
@@ -324,9 +355,50 @@ export function CheckoutForm({
     instance.open();
   }
 
+  function applySavedAddress(addr: SavedCheckoutAddress) {
+    setSelectedAddressId(addr.id);
+    setValue("address.fullName", addr.recipient_name, { shouldValidate: true });
+    setValue("address.phone", addr.phone, { shouldValidate: true });
+    if (!getValues("address.email") && getValues("customerEmail")) {
+      setValue("address.email", getValues("customerEmail"), { shouldValidate: true });
+    }
+    setValue("address.line1", addr.line1, { shouldValidate: true });
+    setValue("address.line2", addr.line2 || "");
+    setValue("address.landmark", addr.landmark || "");
+    setValue("address.city", addr.city, { shouldValidate: true });
+    setValue("address.state", addr.state, { shouldValidate: true });
+    setValue("address.postalCode", addr.postal_code, { shouldValidate: true });
+    setQuotePin(addr.postal_code);
+    setQuoteState(addr.state);
+    setShippingLocation(addr.postal_code, addr.state);
+    setCheckoutOpKey(`co_${crypto.randomUUID()}`);
+  }
+
+  function clearSelectedAddressForCustom() {
+    setSelectedAddressId(null);
+    setValue("address.line1", "");
+    setValue("address.line2", "");
+    setValue("address.landmark", "");
+    setValue("address.city", "");
+    setValue("address.state", "");
+    setValue("address.postalCode", "");
+    setQuotePin("");
+    setQuoteState(null);
+    setCheckoutOpKey(`co_${crypto.randomUUID()}`);
+  }
+
+  function copyContactToRecipient() {
+    const name = getValues("customerName");
+    const phone = getValues("customerPhone");
+    const email = getValues("customerEmail");
+    if (name) setValue("address.fullName", name, { shouldValidate: true });
+    if (phone) setValue("address.phone", phone, { shouldValidate: true });
+    if (email) setValue("address.email", email, { shouldValidate: true });
+  }
+
   async function onSubmit(values: CheckoutFormInput) {
     setSubmitError("");
-    if (!paymentsEnabled || !storeReady) return;
+    if (!storeReady) return;
     if (items.length === 0) return;
     if (couponError) {
       setSubmitError("Please remove or fix the coupon code before completing your order.");
@@ -350,6 +422,8 @@ export function CheckoutForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...values,
+          billingSameAsShipping,
+          billingAddress: billingSameAsShipping ? null : values.billingAddress ?? null,
           items: items.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
           couponCode: quote?.couponCode ?? (couponError ? null : appliedCoupon) ?? null,
           idempotencyKey,
@@ -406,7 +480,7 @@ export function CheckoutForm({
   const total = quote?.totalPaise ?? localSubtotal;
   const shippingBlocked =
     quote?.shippingServiceable === false || quote?.shippingMinOrderMet === false;
-  const disabled = !paymentsEnabled || !storeReady || quoting || !quote || shippingBlocked;
+  const disabled = !storeReady || quoting || !quote || shippingBlocked;
 
   return (
     <div className="container-page py-8 sm:py-12">
@@ -464,7 +538,61 @@ export function CheckoutForm({
           </fieldset>
 
           <fieldset className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
-            <legend className="px-1 font-display text-2xl text-[#061322]">Delivery address</legend>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="px-1 font-display text-2xl text-[#061322]">Delivery address</legend>
+              <button
+                type="button"
+                onClick={copyContactToRecipient}
+                className="text-xs font-semibold text-[#8b631f] hover:underline"
+              >
+                Use contact details
+              </button>
+            </div>
+
+            {savedAddresses.length > 0 && (
+              <div className="mt-3 rounded-lg border border-[#c99a42]/25 bg-[#f7ecd5]/60 p-3">
+                <p className="flex items-center gap-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.08em] text-[#7a571e]">
+                  <MapPin size={13} /> Saved addresses
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {savedAddresses.map((addr) => {
+                    const active = selectedAddressId === addr.id;
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => applySavedAddress(addr)}
+                        aria-pressed={active}
+                        className={`rounded-lg border p-2.5 text-left text-xs transition ${
+                          active
+                            ? "border-[#8b631f] bg-[#fff9ec] ring-1 ring-[#8b631f]"
+                            : "border-[#c99a42]/30 bg-white/70 hover:border-[#8b631f]/60"
+                        }`}
+                      >
+                        <p className="font-semibold text-[#061322]">
+                          {addr.recipient_name}
+                          {addr.label ? ` · ${addr.label}` : ""}
+                          {addr.is_default ? " (Default)" : ""}
+                        </p>
+                        <p className="mt-0.5 truncate text-[#5c5548]">
+                          {addr.line1}, {addr.city} {addr.postal_code}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+                {selectedAddressId && (
+                  <button
+                    type="button"
+                    onClick={clearSelectedAddressForCustom}
+                    className="mt-2 text-[0.7rem] font-semibold text-[#6f4d1e] hover:underline"
+                  >
+                    + Enter a different address
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field label="Recipient name" error={errors.address?.fullName?.message} htmlFor="fullName">
                 <input id="fullName" autoComplete="shipping name" className="field" {...register("address.fullName")} />
@@ -536,6 +664,61 @@ export function CheckoutForm({
             </div>
           </fieldset>
 
+          <fieldset className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
+            <legend className="px-1 font-display text-2xl text-[#061322]">Billing address</legend>
+            <label className="mt-2 flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#5c5548]">
+              <input
+                type="checkbox"
+                checked={billingSameAsShipping}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  setBillingSameAsShipping(next);
+                  setValue("billingSameAsShipping", next);
+                  if (next) {
+                    unregister("billingAddress");
+                  }
+                }}
+                className="h-4 w-4 accent-[#8b631f]"
+              />
+              Billing address same as delivery address
+            </label>
+            {!billingSameAsShipping && (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field label="Billing name" error={errors.billingAddress?.fullName?.message} htmlFor="billingFullName">
+                  <input id="billingFullName" className="field" {...register("billingAddress.fullName")} />
+                </Field>
+                <Field label="Billing phone" error={errors.billingAddress?.phone?.message} htmlFor="billingPhone">
+                  <input id="billingPhone" type="tel" inputMode="tel" className="field" {...register("billingAddress.phone")} />
+                </Field>
+                <Field label="Billing email" error={errors.billingAddress?.email?.message} htmlFor="billingEmail" className="sm:col-span-2">
+                  <input id="billingEmail" type="email" inputMode="email" className="field" {...register("billingAddress.email")} />
+                </Field>
+                <Field label="Billing address line 1" error={errors.billingAddress?.line1?.message} htmlFor="billingLine1" className="sm:col-span-2">
+                  <input id="billingLine1" className="field" {...register("billingAddress.line1")} />
+                </Field>
+                <Field label="Billing address line 2 (optional)" error={errors.billingAddress?.line2?.message} htmlFor="billingLine2" className="sm:col-span-2">
+                  <input id="billingLine2" className="field" {...register("billingAddress.line2")} />
+                </Field>
+                <Field label="Billing PIN code" error={errors.billingAddress?.postalCode?.message} htmlFor="billingPostalCode">
+                  <input id="billingPostalCode" inputMode="numeric" maxLength={6} className="field" {...register("billingAddress.postalCode")} />
+                </Field>
+                <Field label="Billing city" error={errors.billingAddress?.city?.message} htmlFor="billingCity">
+                  <input id="billingCity" className="field" {...register("billingAddress.city")} />
+                </Field>
+                <Field label="Billing state" error={errors.billingAddress?.state?.message} htmlFor="billingState" className="sm:col-span-2">
+                  <select id="billingState" className="field" {...register("billingAddress.state")}>
+                    <option value="">Select state</option>
+                    {indianStates.map((state) => (
+                      <option key={state} value={state}>
+                        {state}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            )}
+          </fieldset>
+
           <div className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
             <label className="flex cursor-pointer items-start gap-3 text-[0.75rem] leading-5 text-[#5c5548]">
               <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[#8b631f]" {...register("consent")} />
@@ -567,15 +750,36 @@ export function CheckoutForm({
           <h2 className="font-display text-2xl text-[#061322]">Your order</h2>
           <ul className="mt-3 divide-y divide-[#b98b43]/18">
             {items.map((item) => (
-              <li key={item.variantId} className="flex justify-between gap-3 py-2.5 text-[0.78rem]">
-                <span className="min-w-0">
+              <li key={item.variantId} className="flex items-center gap-3 py-2.5 text-[0.78rem]">
+                <div className="relative h-14 w-12 shrink-0 overflow-hidden rounded-md border border-[#c99a42]/30 bg-[#f1dfbd]">
+                  <Image
+                    src={item.image}
+                    alt={item.productName}
+                    fill
+                    sizes="48px"
+                    className="object-cover"
+                  />
+                </div>
+                <span className="min-w-0 flex-1">
+                  {item.hindiName && (
+                    <span className="block font-hindi text-[0.7rem] text-[#7a571e]">
+                      {item.hindiName}
+                    </span>
+                  )}
                   <span className="block truncate font-medium text-[#061322]">{item.productName}</span>
                   <span className="text-[#756b5b]">
                     {item.variantLabel} × {item.quantity}
                   </span>
                 </span>
-                <span className="shrink-0 font-semibold text-[#061322]">
-                  {formatINR(item.unitPricePaise * item.quantity)}
+                <span className="shrink-0 text-right">
+                  {item.mrpPaise > item.unitPricePaise && (
+                    <span className="block text-[0.68rem] text-[#7d7260] line-through">
+                      {formatINR(item.mrpPaise * item.quantity)}
+                    </span>
+                  )}
+                  <span className="font-semibold text-[#061322]">
+                    {formatINR(item.unitPricePaise * item.quantity)}
+                  </span>
                 </span>
               </li>
             ))}

@@ -589,3 +589,81 @@
 - `npm run build` (`next build`) — **PASS** (54/54 routes built).
 - `PLAYWRIGHT_BASE_URL=http://localhost:3001 npx playwright test` — **PASS** (52 passed, 8 fixture-gated skipped across `chromium` and `mobile`).
 - **Status:** **PASS** (GST-inclusive pricing, coupons, cart/checkout recalculation, and persistence verified; statutory CGST/SGST/IGST split & live Razorpay payment deferred until merchant GSTIN & Razorpay credentials are configured).
+
+---
+
+## Phase F4 — Complete Shipping and Delivery Functionality (2026-12-10)
+
+### 1. Objectives
+- Audit and complete admin shipping management (zones, PIN codes/prefixes, state rules, flat & weight-based rates, free-shipping thresholds, minimum orders, estimated delivery windows, activate/deactivate/delete).
+- Audit and complete customer shipping UX (product PIN-code checker, cart estimation, free-shipping progress indicator, checkout recalculation, address validation, non-serviceable blocking).
+- Ensure server-authoritative `quote_cart` and `create_order` consistency and verify live on `http://localhost:3001` (preserving all 13 sample dev products).
+
+### 2. Verified Findings & Fixes
+- **`create_order()` Idempotency Column Fix (`supabase/migrations/202612100002_fix_create_order_idempotency_columns.sql`):** PostgreSQL test verification caught that `202612100001_shipping_zones_and_rules.sql` referenced `request_hash` instead of `request_fingerprint` and omitted `actor_type` on `public.checkout_idempotency`. Restored `actor_type`, `actor_key`, `request_fingerprint`, and `set search_path = public, extensions` in `create_order()`, applied to hosted Supabase (`wsxlrjqxtbrvhzwothlr`) and verified on fresh PostgreSQL DB.
+- **`AdminNav` Active Link Contrast (`src/components/admin/admin-nav.tsx`):** Visual screenshot inspection caught unlayered `a { color: inherit; }` in `globals.css` overriding `text-[#f7dfa4]` on the active `Shipping` sidebar link; wrapped `{link.label}` in `<span className={active ? "text-[#f7dfa4]" : ""}>` and re-verified.
+- **Playwright Screenshot Output (`e2e/phase-f4-shipping.spec.ts`):** Updated `screenshotDir` to use `F4_SCREENSHOT_DIR` or the active artifact scratch directory.
+
+### 3. Documentation & Tests
+- Created `docs/production-readiness/SHIPPING_DELIVERY_AUDIT.md`.
+- Verified `src/lib/__tests__/phase-f4-shipping.test.ts` (5 tests) and `e2e/phase-f4-shipping.spec.ts` (desktop & mobile live verification).
+
+### 4. Tests Executed and Actual Results
+- `npm run lint` (`eslint .`) — **PASS**.
+- `npm run typecheck` (`tsc --noEmit`) — **PASS**.
+- `npm test -- --run` (`vitest run`) — **PASS** (12 test files, 88/88 tests passed).
+- `npm run build` (`next build`) — **PASS** (55/55 routes built).
+- **Database Tests (`vasudhaiva_phase_f4_fresh` on `vasudhaiva-pg`):** All 18 migrations (`202612040001`–`202612100002`) + `seed.sql` + `phase2_commerce_test.sql`, `phase3_financial_test.sql`, `phase4_payment_test.sql`, `phase5_refunds_orders_test.sql`, and `phase6_security_test.sql` — **PASS**.
+- **Live Playwright (`http://localhost:3001`, `--workers=1`):** **55 passed, 9 skipped** (0 failures; includes desktop & mobile `phase-f4-shipping.spec.ts` and `phase-f3-pricing-coupons.spec.ts`).
+- **Isolated Fixture Playwright (`http://localhost:3002`, `VASUDHAIVA_TEST_FIXTURES=1`):** **8/8 passed** (`e2e/phase-f1-catalogue.spec.ts` across `chromium` + `mobile`).
+- **Status:** **PASS** (All 13 sample dev products and 4 sample dev shipping zones preserved on `localhost:3001` for manual testing; Razorpay, Resend, and external courier APIs intentionally unconfigured).
+
+---
+
+## Phase F4 — Shipping and Delivery Configuration (2026-12-10)
+
+### 1. Objectives
+- Implement administrator shipping zone & rule management (PIN codes, PIN prefixes, Indian states, flat & weight-based rates, free-shipping thresholds, minimum order requirements, estimated delivery duration, activation/editing/deactivation).
+- Implement customer shipping experience across product PIN checker, cart shipping estimator & free-shipping progress, and checkout auto-recalculation & non-serviceable blocking.
+- Enforce server-authoritative shipping in `quote_cart` and `create_order` while preserving integer-paise arithmetic and post-discount GST-inclusive tax logic.
+- Verify live on `http://localhost:3001` (desktop & mobile) and run all lint, typecheck, unit, build, live Playwright, and isolated fixture Playwright suites.
+
+### 2. Implementation Decisions & Files Modified
+- Created `supabase/migrations/202612100001_shipping_zones_and_rules.sql`: added `public.shipping_zones` with RLS, `store_settings.min_order_paise` & `default_estimated_days`, `_infer_indian_state_from_pin`, `_resolve_shipping_rule`, `check_shipping_serviceability`, and updated `_compute_cart_pricing`, `quote_cart`, and `create_order`.
+- Seeded 4 clearly labelled development shipping rules (`Restricted Test PINs (Sample Dev)`, `Delhi NCR (Sample Dev - Flat)`, `Maharashtra & Gujarat (Sample Dev - Weight)`, `Pan-India Metro & Major States (Sample Dev)`) while retaining all 13 sample development products.
+- Created `src/app/admin/shipping/page.tsx` and added `Shipping` to `src/components/admin/admin-nav.tsx`, `saveShippingZoneAction` / `toggleShippingZoneAction` / `deleteShippingZoneAction` in `src/app/admin/actions.ts`, and store-wide defaults in `src/app/admin/settings/page.tsx`.
+- Updated `src/lib/types.ts`, `src/lib/commerce/shipping.ts`, `src/lib/commerce/quote.ts`, `src/lib/commerce/quote-client.ts`, `src/lib/validation/checkout.ts`, `src/lib/admin/validation.ts`, `src/app/api/shipping/check/route.ts`, and `src/app/api/checkout/route.ts`.
+- Updated `src/store/cart-store.ts`, `src/components/catalogue/product-purchase-panel.tsx`, `src/components/cart/cart-view.tsx`, and `src/components/checkout/checkout-form.tsx`.
+- Created `SHIPPING_DELIVERY_AUDIT.md`, `src/lib/__tests__/phase-f4-shipping.test.ts`, and `e2e/phase-f4-shipping.spec.ts`.
+
+### 3. Tests Executed and Actual Results
+- `npm run lint` (`eslint .`) — **PASS** (0 errors, 0 warnings).
+- `npm run typecheck` (`tsc --noEmit`) — **PASS** (0 errors).
+- `npm test -- --run` (`vitest run`) — **PASS** (12 test files, 88/88 tests passed).
+- `npm run build` (`next build`) — **PASS** (55/55 routes built).
+- Live Playwright (`http://localhost:3001`): `e2e/phase-f4-shipping.spec.ts` (3/3 active tests passed across desktop & mobile + admin CRUD), `e2e/phase-f3-pricing-coupons.spec.ts` (desktop & mobile passed), `e2e/smoke.spec.ts` & `e2e/responsive-seo-security.spec.ts` (passed).
+- Isolated Fixture Playwright (`http://127.0.0.1:3105`, `VASUDHAIVA_TEST_FIXTURES=1`): `e2e/phase-f1-catalogue.spec.ts` — **PASS** (8/8 passed).
+- **Status:** **PASS** (Ready for Phase F5; commercial shipping rates, Razorpay, and Resend remain deferred).
+
+---
+
+## Phase F5 — Complete Checkout Functionality (2026-12-10)
+
+### 1. Objectives
+- Audit, fix, and verify guest checkout, registered customer checkout, contact/address validation, saved address selection, billing & shipping addresses, order summary with product images, server-authoritative pricing/stock, idempotency, cart persistence on back navigation, and safe payment initiation failure when Razorpay is unconfigured.
+
+### 2. Implementation Decisions & Files Modified
+- Created `supabase/migrations/202612100002_checkout_billing_address.sql`: added `orders.billing_address jsonb` and updated `public.create_order()` to accept and validate optional `p_billing_address`.
+- Updated `src/lib/validation/checkout.ts`, `src/app/api/checkout/route.ts`, and `src/lib/commerce/quote.ts` for `billingSameAsShipping` / `billingAddress`.
+- Updated `src/app/(store)/checkout/page.tsx` (`force-dynamic`) to load authenticated user profile and saved `addresses`.
+- Updated `src/components/checkout/checkout-form.tsx` with saved address picker, "Use contact details" helper, billing address toggle, product thumbnails + MRP strikethrough in order summary, `onTouched` validation, and safe `Pay Securely` submission reaching `/api/checkout` (`503` when Razorpay is unconfigured, creating 0 orders and 0 stock reservations).
+- Created `CHECKOUT_AUDIT.md`, `src/lib/__tests__/phase-f5-checkout.test.ts`, and `e2e/phase-f5-checkout.spec.ts`.
+
+### 3. Tests Executed and Actual Results
+- `npm run lint` — **PASS** (0 errors, 0 warnings).
+- `npm run typecheck` — **PASS** (0 errors).
+- `npm test -- --run` — **PASS** (13 test files, 91/91 tests passed).
+- `npm run build` — **PASS** (54/54 routes built).
+- Live Playwright (`http://localhost:3001`): **58 passed, 10 skipped** (including `e2e/phase-f5-checkout.spec.ts` desktop & mobile).
+- Isolated Fixture Playwright (`http://127.0.0.1:3105`, `VASUDHAIVA_TEST_FIXTURES=1`): **8/8 passed**.
+- **Status:** **PASS** (Checkout verified up to safe payment initiation; Razorpay and Resend remain intentionally unconfigured).

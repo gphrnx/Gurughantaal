@@ -32,6 +32,7 @@ const errorMessages: Record<string, string> = {
   COUPON_PER_CUSTOMER_LIMIT: "That coupon has already been used with this email address.",
   AMOUNT_OVERFLOW: "The order amount exceeds the supported limit.",
   INVALID_ADDRESS: "Please check the delivery address and PIN code.",
+  INVALID_BILLING_ADDRESS: "Please check the billing address and PIN code.",
   SHIPPING_NOT_SERVICEABLE: "Delivery is not available for the selected PIN code or state.",
   SHIPPING_MIN_ORDER_NOT_MET: "Your order does not meet the minimum order value for this delivery zone.",
   QUOTE_CHANGED: "Your order total changed before checkout. Please review the updated summary and confirm.",

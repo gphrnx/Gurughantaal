@@ -60,7 +60,11 @@ export function AddToCartButton({
       className={cn("btn-gold btn-sm", className)}
       aria-disabled={disabled || pending}
     >
-      {pending ? <Loader2 size={15} className="animate-spin" /> : <ShoppingBag size={15} />}
+      {pending ? (
+        <Loader2 size={15} className="shrink-0 animate-spin" />
+      ) : (
+        <ShoppingBag size={15} className="shrink-0" />
+      )}
       {disabled ? "Out of Stock" : label}
     </button>
   );

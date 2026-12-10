@@ -84,6 +84,15 @@ function buildTestCoupons(suffix: string) {
   ];
 }
 
+function formatInrTest(paise: number) {
+  const rupees = paise / 100;
+  const hasPaise = paise % 100 !== 0;
+  return `₹${rupees.toLocaleString("en-IN", {
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0,
+  })}`;
+}
+
 test.describe("Phase F3 — Pricing, GST & Coupons Live Verification", () => {
   test.skip(!hasLiveDb, "Requires live Supabase env (.env.local) to seed/cleanup temporary test coupons");
 
@@ -95,6 +104,12 @@ test.describe("Phase F3 — Pricing, GST & Coupons Live Verification", () => {
     const admin = createClient(supabaseUrl!, serviceRoleKey!, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+    const { data: settingsRow } = await admin
+      .from("store_settings")
+      .select("flat_shipping_paise")
+      .eq("id", true)
+      .maybeSingle();
+    const flatShip = settingsRow?.flat_shipping_paise ?? 0;
     const { error: seedError } = await admin
       .from("coupons")
       .upsert(coupons, { onConflict: "code" });
@@ -143,7 +158,7 @@ test.describe("Phase F3 — Pricing, GST & Coupons Live Verification", () => {
     await cartApply.click();
     await expect(page.getByText("−₹29.80")).toBeVisible();
     await expect(page.getByText("₹28.74")).toBeVisible();
-    await expect(page.getByText("₹268.20")).toBeVisible();
+    await expect(page.getByText(formatInrTest(26820 + flatShip))).toBeVisible();
     await page.screenshot({
       path: `${screenshotDir}/f3-cart-${testInfo.project.name}.png`,
       fullPage: true,
@@ -152,14 +167,14 @@ test.describe("Phase F3 — Pricing, GST & Coupons Live Verification", () => {
     // Refresh /cart -> coupon persists
     await page.reload();
     await expect(page.getByText("−₹29.80")).toBeVisible();
-    await expect(page.getByText("₹268.20")).toBeVisible();
+    await expect(page.getByText(formatInrTest(26820 + flatShip))).toBeVisible();
 
     // Navigate to /checkout -> coupon & totals persist
     await page.getByRole("link", { name: /proceed to checkout/i }).click();
     await expect(page).toHaveURL(/\/checkout/);
     await expect(page.getByText("−₹29.80")).toBeVisible();
     await expect(page.getByText("₹28.74")).toBeVisible();
-    await expect(page.getByText("₹268.20")).toBeVisible();
+    await expect(page.getByText(formatInrTest(26820 + flatShip))).toBeVisible();
     await page.screenshot({
       path: `${screenshotDir}/f3-checkout-${testInfo.project.name}.png`,
       fullPage: true,
@@ -168,25 +183,25 @@ test.describe("Phase F3 — Pricing, GST & Coupons Live Verification", () => {
     // Refresh /checkout -> coupon persists
     await page.reload();
     await expect(page.getByText("−₹29.80")).toBeVisible();
-    await expect(page.getByText("₹268.20")).toBeVisible();
+    await expect(page.getByText(formatInrTest(26820 + flatShip))).toBeVisible();
 
-    // Remove coupon on /checkout -> total returns to ₹298
+    // Remove coupon on /checkout -> total returns to ₹298 + shipping
     await page.getByRole("button", { name: new RegExp(`remove coupon F3TEST10_${suffix}`, "i") }).click();
     await expect(page.getByText("−₹29.80")).toHaveCount(0);
-    await expect(page.getByText("₹298").last()).toBeVisible();
+    await expect(page.getByText(formatInrTest(29800 + flatShip)).last()).toBeVisible();
 
-    // Apply flat coupon F3FLAT30 on /checkout -> −₹30, total ₹268
+    // Apply flat coupon F3FLAT30 on /checkout -> −₹30, total ₹268 + shipping
     await page.locator("#checkout-coupon").fill(`F3FLAT30_${suffix}`);
     await page.getByRole("button", { name: /^apply$/i }).click();
     await expect(page.getByText("−₹30")).toBeVisible();
-    await expect(page.getByText("₹268").last()).toBeVisible();
+    await expect(page.getByText(formatInrTest(26800 + flatShip)).last()).toBeVisible();
 
-    // Navigate back to /cart -> F3FLAT30 persists, reduce qty to 1 -> −₹30, total ₹119
+    // Navigate back to /cart -> F3FLAT30 persists, reduce qty to 1 -> −₹30, total ₹119 + shipping
     await page.getByRole("link", { name: /back to cart/i }).click();
     await expect(page).toHaveURL(/\/cart/);
     await expect(page.getByText("−₹30")).toBeVisible();
     await page.getByRole("button", { name: /decrease quantity of kasturi/i }).click();
-    await expect(page.getByText("₹119").last()).toBeVisible();
+    await expect(page.getByText(formatInrTest(11900 + flatShip)).last()).toBeVisible();
 
     // Remove coupon -> returns to ₹149
     await page.getByRole("button", { name: new RegExp(`remove coupon F3FLAT30_${suffix}`, "i") }).click();
