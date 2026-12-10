@@ -66,10 +66,12 @@ export const env = parsed.success
       NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET: "product-images",
     });
 
+export const supabasePublicConfigured = Boolean(
+  env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+);
+
 export const supabaseConfigured = Boolean(
-  env.NEXT_PUBLIC_SUPABASE_URL &&
-    env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
-    env.SUPABASE_SERVICE_ROLE_KEY,
+  supabasePublicConfigured && env.SUPABASE_SERVICE_ROLE_KEY,
 );
 
 export const razorpayConfigured = Boolean(

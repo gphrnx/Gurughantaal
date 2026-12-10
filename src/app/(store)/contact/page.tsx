@@ -4,6 +4,8 @@ import { Building2, Clock3, Mail, MapPin, Phone, Send } from "lucide-react";
 import { CornerOrnaments, LotusMark, OrnamentDivider } from "@/components/brand/ornaments";
 import { ContactForm } from "@/components/forms/contact-form";
 import { business } from "@/lib/env";
+import { enquiryTypes } from "@/lib/site";
+import type { ContactFormInput } from "@/lib/validation/contact";
 
 export const metadata = {
   title: "Contact Us",
@@ -12,7 +14,22 @@ export const metadata = {
   alternates: { canonical: "/contact" },
 };
 
-export default function ContactPage() {
+type SearchParams = Promise<{
+  type?: string;
+  fragrance?: string;
+}>;
+
+export default async function ContactPage({ searchParams }: { searchParams?: SearchParams }) {
+  const params = searchParams ? await searchParams : {};
+  const validEnquiryTypes = new Set(enquiryTypes.map((item) => item.value));
+  const defaultEnquiryType =
+    params.type && validEnquiryTypes.has(params.type as ContactFormInput["enquiryType"])
+      ? (params.type as ContactFormInput["enquiryType"])
+      : "product";
+  const fragranceName = params.fragrance?.trim();
+  const defaultMessage = fragranceName
+    ? `I would like to enquire about ${fragranceName}.`
+    : "";
   const contactCards = [
     {
       icon: Phone,
@@ -138,7 +155,10 @@ export default function ContactPage() {
                 <OrnamentDivider tone="dark" className="mx-auto mt-2 max-w-[200px]" />
               </div>
               <div className="mt-5">
-                <ContactForm />
+                <ContactForm
+                  defaultEnquiryType={defaultEnquiryType}
+                  defaultMessage={defaultMessage}
+                />
               </div>
             </div>
           </div>

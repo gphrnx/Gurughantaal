@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
+import { CatalogueImage } from "@/components/catalogue/catalogue-image";
 import type { ProductImageView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -46,16 +46,17 @@ export function ProductGallery({
         <button
           type="button"
           onClick={() => setZoomed(true)}
-          className="group relative block aspect-[4/5] w-full cursor-zoom-in"
+          className="group relative block aspect-[4/3] w-full cursor-zoom-in bg-[#f7ecd5] p-4 sm:p-6"
           aria-label={`Zoom image of ${activeImage.alt || productName}`}
         >
-          <Image
+          <CatalogueImage
             src={activeImage.url}
             alt={activeImage.alt || `${productName} product image`}
+            fallbackTitle={productName}
             fill
             priority
             sizes="(max-width: 768px) 100vw, 50vw"
-            className="object-cover"
+            className="object-contain p-4 sm:p-6"
           />
           <span className="absolute bottom-3 right-3 grid h-10 w-10 place-items-center rounded-full border border-[#c99a42]/60 bg-[#fff9ec]/90 text-[#061322] shadow-sm transition group-hover:bg-white">
             <Expand size={16} />
@@ -84,7 +85,7 @@ export function ProductGallery({
                   : "border-[#c99a42]/30 opacity-75 hover:opacity-100",
               )}
             >
-              <Image src={image.url} alt="" fill sizes="80px" className="object-cover" />
+              <CatalogueImage src={image.url} alt="" fallbackTitle="" fill sizes="80px" className="object-cover" />
             </button>
           ))}
         </div>
@@ -107,9 +108,10 @@ export function ProductGallery({
             <X size={20} />
           </button>
           <div className="relative h-[80vh] w-[min(92vw,900px)]">
-            <Image
+            <CatalogueImage
               src={activeImage.url}
               alt={activeImage.alt}
+              fallbackTitle={productName}
               fill
               sizes="90vw"
               className="object-contain"

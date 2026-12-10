@@ -473,6 +473,13 @@ button:not(:disabled),
     background 150ms ease;
 }
 
+input.field,
+select.field {
+  height: 46px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .field::placeholder {
   color: #877d6c;
 }

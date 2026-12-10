@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Minus, Plus, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import type { ProductVariantView, ProductView } from "@/lib/types";
@@ -13,7 +14,9 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
   const addItem = useCartStore((state) => state.addItem);
   const openCart = useUIStore((state) => state.openCart);
   const toast = useUIStore((state) => state.toast);
-  const [variantId, setVariantId] = useState(product.variants[0]?.id ?? "");
+  const [variantId, setVariantId] = useState(
+    product.variants.find((entry) => entry.availableStock > 0)?.id ?? product.variants[0]?.id ?? "",
+  );
   const [quantity, setQuantity] = useState(1);
   const [buying, setBuying] = useState(false);
   const [pin, setPin] = useState("");
@@ -29,7 +32,7 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
     ? Math.round(((variant.mrpPaise - variant.pricePaise) / variant.mrpPaise) * 100)
     : 0;
 
-  function addToCart(quantityToAdd = quantity) {
+  function addToCart(quantityToAdd = quantity, shouldOpenCart = true) {
     if (!variant) return false;
     const result = addItem(
       {
@@ -49,14 +52,14 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
       quantityToAdd,
     );
     toast(result.message, result.ok ? "success" : "error");
-    if (result.ok) openCart();
+    if (result.ok && shouldOpenCart) openCart();
     return result.ok;
   }
 
   function buyNow() {
     if (!variant || buying) return;
     setBuying(true);
-    const ok = addToCart(quantity);
+    const ok = addToCart(quantity, false);
     if (ok) router.push("/checkout");
     setBuying(false);
   }
@@ -85,17 +88,23 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
   }
 
   if (!variant) {
+    const enquiryHref = `/contact?type=product&fragrance=${encodeURIComponent(product.englishName)}`;
     return (
       <div className="mt-6 rounded-xl border border-[#c99a42]/35 bg-[#f7ecd5] p-5">
-        <p className="eyebrow text-[#8b631f]">Availability</p>
-        <h2 className="mt-1 font-display text-2xl text-[#061322]">Product details are being finalised</h2>
-        <p className="mt-2 text-sm leading-6 text-[#5c5548]">
-          This fragrance is part of the Vasudhaiva collection preview. Pricing, pack sizes
-          and availability will appear here once they have been configured by our team.
+        <p className="eyebrow text-[#8b631f]">
+          {product.isPreview ? "Collection preview" : "Availability"}
         </p>
-        <a href="/contact" className="btn-outline-dark mt-4">
+        <h2 className="mt-1 font-display text-2xl text-[#061322]">
+          {product.isPreview ? "Product details are being finalised" : "Currently unavailable"}
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-[#5c5548]">
+          {product.isPreview
+            ? "This fragrance is part of the Vasudhaiva collection preview. Pricing, pack sizes and availability will appear here once they have been configured by our team."
+            : "No active pack sizes are currently available for this product. Please enquire with our team for upcoming restock or bulk availability."}
+        </p>
+        <Link href={enquiryHref} className="btn-outline-dark mt-4">
           Enquire About This Fragrance
-        </a>
+        </Link>
       </div>
     );
   }
@@ -117,7 +126,7 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
         Inclusive of applicable taxes. Final taxes and shipping are confirmed at checkout.
       </p>
 
-      {product.variants.length > 1 && (
+      {product.variants.length > 1 ? (
         <fieldset className="mt-6">
           <legend className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5c5548]">
             Pack size
@@ -136,6 +145,13 @@ export function ProductPurchasePanel({ product }: { product: ProductView }) {
             ))}
           </div>
         </fieldset>
+      ) : (
+        <div className="mt-5 flex flex-wrap items-center gap-2 text-xs text-[#5c5548]">
+          <span className="font-semibold uppercase tracking-[0.12em]">Pack size:</span>
+          <span className="rounded-full border border-[#c99a42]/35 bg-[#fffaf0] px-3 py-1 font-medium text-[#061322]">
+            {variant.packLabel}
+          </span>
+        </div>
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">

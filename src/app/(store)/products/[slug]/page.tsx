@@ -47,6 +47,10 @@ export default async function ProductPage({ params }: PageProps) {
   const user = await getCurrentUser();
 
   const catalogue = await getFragranceCatalogue();
+  const currentFragrance = catalogue.find((fragrance) => fragrance.slug === product.fragranceSlug);
+  const siblingProducts = (currentFragrance?.products ?? []).filter(
+    (entry) => entry.variants.length > 0,
+  );
   const related = catalogue
     .filter((fragrance) => fragrance.slug !== product.fragranceSlug)
     .flatMap((fragrance) => fragrance.products.slice(0, 1))
@@ -151,6 +155,33 @@ export default async function ProductPage({ params }: PageProps) {
               </h1>
               <OrnamentDivider tone="dark" className="mt-4 max-w-[320px]" />
               <p className="mt-4 text-[0.95rem] leading-7 text-[#5c5548]">{product.shortDescription}</p>
+
+              {siblingProducts.length > 1 && (
+                <div className="mt-5">
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5c5548]">
+                    Available formats
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {siblingProducts.map((sibling) => {
+                      const active = sibling.slug === product.slug;
+                      return (
+                        <Link
+                          key={sibling.id}
+                          href={`/products/${sibling.slug}`}
+                          aria-current={active ? "page" : undefined}
+                          className={`rounded-full border px-4 py-2 text-xs font-semibold transition ${
+                            active
+                              ? "border-[#8b631f] bg-[#061322] text-[#f7dfa4]"
+                              : "border-[#c99a42]/40 bg-[#fffaf0] text-[#061322] hover:border-[#8b631f]"
+                          }`}
+                        >
+                          {sibling.productType ? productTypeLabels[sibling.productType] : sibling.slug}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <ProductPurchasePanel product={product} />
               {!product.isPreview && (
@@ -259,7 +290,13 @@ export default async function ProductPage({ params }: PageProps) {
                 <DetailRow label="Hindi name" value={product.hindiName} valueClassName="font-hindi" />
                 <DetailRow
                   label="Format"
-                  value={product.productType ? productTypeLabels[product.productType] : "To be announced"}
+                  value={
+                    product.productType
+                      ? productTypeLabels[product.productType]
+                      : product.isPreview
+                        ? "Collection preview"
+                        : "Format pending"
+                  }
                 />
                 <DetailRow
                   label="Pack size"

@@ -158,6 +158,7 @@ export default async function AdminInventoryPage({ searchParams }: { searchParam
                     <form action={adjustStockAction} className="flex items-center gap-1.5">
                       <input type="hidden" name="productId" value={variant.product_id} />
                       <input type="hidden" name="variantId" value={variant.id} />
+                      <input type="hidden" name="returnTo" value="/admin/inventory" />
                       <input name="delta" type="number" required placeholder="±" className="field !min-h-[34px] !w-20 !px-2 !text-[0.72rem]" />
                       <input name="note" placeholder="Note" className="field !min-h-[34px] !w-32 !px-2 !text-[0.72rem]" />
                       <button type="submit" className="btn-dark !min-h-[34px] !px-3 !text-[0.66rem]">Save</button>

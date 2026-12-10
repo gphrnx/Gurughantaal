@@ -184,6 +184,8 @@ export async function updateProductAction(formData: FormData) {
   revalidatePath("/admin/products");
   revalidatePath(`/admin/products/${id}`);
   revalidatePath("/fragrances");
+  revalidatePath("/");
+  revalidatePath("/products/[slug]", "page");
   redirect(`/admin/products/${id}?saved=1`);
 }
 
@@ -192,6 +194,11 @@ export async function updateVariantAction(formData: FormData) {
   const productId = str(formData, "productId");
   const id = str(formData, "id");
   if (!productId || !id) redirect("/admin/products?error=missing_variant");
+
+  const sku = str(formData, "sku").toUpperCase();
+  if (!sku) {
+    redirect(`/admin/products/${productId}?error=missing_variant_fields`);
+  }
 
   const mrp = Math.max(0, rupees(formData, "mrpRupees", "mrpPaise"));
   const price = Math.max(0, rupees(formData, "priceRupees", "pricePaise"));
@@ -228,6 +235,7 @@ export async function updateVariantAction(formData: FormData) {
   const { error } = await supabase
     .from("product_variants")
     .update({
+      sku,
       pack_label: str(formData, "packLabel") || "Pack",
       net_quantity: str(formData, "netQuantity") || null,
       weight_grams: int(formData, "weightGrams") || null,
@@ -240,9 +248,15 @@ export async function updateVariantAction(formData: FormData) {
     .eq("id", id)
     .eq("product_id", productId);
 
-  if (error) redirect(`/admin/products/${productId}?error=variant_save_failed`);
+  if (error) {
+    const reason = error.code === "23505" ? "sku_taken" : "variant_save_failed";
+    redirect(`/admin/products/${productId}?error=${reason}`);
+  }
   revalidatePath(`/admin/products/${productId}`);
+  revalidatePath("/admin/inventory");
   revalidatePath("/fragrances");
+  revalidatePath("/");
+  revalidatePath("/products/[slug]", "page");
   redirect(`/admin/products/${productId}?saved=variant`);
 }
 
@@ -252,9 +266,12 @@ export async function adjustStockAction(formData: FormData) {
   const variantId = str(formData, "variantId");
   const delta = int(formData, "delta");
   const note = str(formData, "note") || null;
+  const returnTo = str(formData, "returnTo") === "/admin/inventory"
+    ? "/admin/inventory"
+    : `/admin/products/${productId}`;
 
   if (!variantId || !isUuid(variantId) || delta === 0) {
-    redirect(`/admin/products/${productId}?error=invalid_adjustment`);
+    redirect(`${returnTo}?error=invalid_adjustment`);
   }
 
   const { error } = await supabase.rpc("admin_adjust_stock", {
@@ -267,18 +284,163 @@ export async function adjustStockAction(formData: FormData) {
   if (error) {
     const msg = error.message || "";
     if (msg.includes("VARIANT_NOT_FOUND")) {
-      redirect(`/admin/products/${productId}?error=variant_not_found`);
+      redirect(`${returnTo}?error=variant_not_found`);
     }
     if (msg.includes("STOCK_BELOW_RESERVED") || msg.includes("NEGATIVE_STOCK")) {
-      redirect(`/admin/products/${productId}?error=stock_below_reserved`);
+      redirect(`${returnTo}?error=stock_below_reserved`);
     }
-    redirect(`/admin/products/${productId}?error=stock_update_failed`);
+    redirect(`${returnTo}?error=stock_update_failed`);
   }
 
   revalidatePath(`/admin/products/${productId}`);
   revalidatePath("/admin/inventory");
   revalidatePath("/fragrances");
-  redirect(`/admin/products/${productId}?saved=stock`);
+  revalidatePath("/");
+  revalidatePath("/products/[slug]", "page");
+  redirect(`${returnTo}?saved=stock`);
+}
+
+export async function bulkConfigureProductsAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const productIds = formData.getAll("productId").map((v) => String(v).trim()).filter(isUuid);
+  if (productIds.length === 0) {
+    redirect("/admin/products/bulk?error=missing_products");
+  }
+
+  let updatedCount = 0;
+  let skippedPublishCount = 0;
+
+  for (const id of productIds) {
+    const status = oneOf(str(formData, `status_${id}`), productStatuses, "draft");
+    const productTypeRaw = str(formData, `productType_${id}`);
+    const productType: ProductType | null = productTypeRaw
+      ? oneOf(productTypeRaw, productTypes, "agarbatti")
+      : null;
+    const categoryId = str(formData, `categoryId_${id}`) || null;
+    const featured = formData.get(`featured_${id}`) === "on";
+
+    const variantId = str(formData, `variantId_${id}`);
+    const sku = str(formData, `sku_${id}`).toUpperCase();
+    const packLabel = str(formData, `packLabel_${id}`) || "Pack";
+    const mrp = rupeesToPaise(str(formData, `mrpRupees_${id}`));
+    const price = rupeesToPaise(str(formData, `priceRupees_${id}`));
+    const taxRateBps = Math.min(5000, Math.max(0, int(formData, `taxRateBps_${id}`, 1200)));
+    const variantActive = formData.get(`variantActive_${id}`) === "on";
+    const targetStockRaw = str(formData, `stock_${id}`);
+    const targetStock = targetStockRaw === "" ? null : Math.max(0, int(formData, `stock_${id}`, 0));
+
+    let effectiveVariantId = variantId;
+
+    if (sku && mrp !== null && price !== null && price <= mrp) {
+      const safeActive = variantActive && price > 0;
+      if (effectiveVariantId && isUuid(effectiveVariantId)) {
+        const { error: vErr } = await supabase
+          .from("product_variants")
+          .update({
+            sku,
+            pack_label: packLabel,
+            mrp_paise: mrp,
+            price_paise: price,
+            tax_rate_bps: taxRateBps,
+            active: safeActive,
+          })
+          .eq("id", effectiveVariantId)
+          .eq("product_id", id);
+        if (vErr) {
+          const reason = vErr.code === "23505" ? "sku_taken" : "bulk_save_failed";
+          redirect(`/admin/products/bulk?error=${reason}`);
+        }
+      } else {
+        const { data: inserted, error: insErr } = await supabase
+          .from("product_variants")
+          .insert({
+            product_id: id,
+            sku,
+            pack_label: packLabel,
+            mrp_paise: mrp,
+            price_paise: price,
+            tax_rate_bps: taxRateBps,
+            stock_available: 0,
+            stock_reserved: 0,
+            low_stock_threshold: 5,
+            active: safeActive,
+            position: 0,
+          })
+          .select("id")
+          .single();
+        if (insErr) {
+          const reason = insErr.code === "23505" ? "sku_taken" : "bulk_save_failed";
+          redirect(`/admin/products/bulk?error=${reason}`);
+        }
+        effectiveVariantId = inserted.id;
+      }
+
+      if (effectiveVariantId && targetStock !== null) {
+        const { data: curVar } = await supabase
+          .from("product_variants")
+          .select("stock_available")
+          .eq("id", effectiveVariantId)
+          .maybeSingle();
+        const currentAvail = Number(curVar?.stock_available ?? 0);
+        const delta = targetStock - currentAvail;
+        if (delta !== 0) {
+          const { error: stockErr } = await supabase.rpc("admin_adjust_stock", {
+            p_variant_id: effectiveVariantId,
+            p_delta: delta,
+            p_reason: delta > 0 ? "restock" : "adjustment",
+            p_note: "Bulk product configuration",
+          });
+          if (stockErr) {
+            redirect("/admin/products/bulk?error=stock_below_reserved");
+          }
+        }
+      }
+    }
+
+    let finalStatus = status;
+    if (status === "published" && !(await productIsPublishable(supabase, id))) {
+      finalStatus = "draft";
+      skippedPublishCount += 1;
+    }
+
+    const patch: Record<string, unknown> = {
+      category_id: categoryId,
+      product_type: productType,
+      featured,
+      status: finalStatus,
+    };
+    if (finalStatus === "published") {
+      patch.published_at = new Date().toISOString();
+      patch.archived_at = null;
+    } else if (finalStatus === "archived") {
+      patch.archived_at = new Date().toISOString();
+    } else {
+      patch.published_at = null;
+    }
+
+    const { error: pErr } = await supabase.from("products").update(patch).eq("id", id);
+    if (pErr) {
+      redirect("/admin/products/bulk?error=bulk_save_failed");
+    }
+    updatedCount += 1;
+  }
+
+  await audit(supabase, "products.bulk_updated", "product", productIds[0], {
+    updated_count: updatedCount,
+    skipped_publish_count: skippedPublishCount,
+  });
+
+  revalidatePath("/admin/products");
+  revalidatePath("/admin/products/bulk");
+  revalidatePath("/admin/inventory");
+  revalidatePath("/fragrances");
+  revalidatePath("/");
+  revalidatePath("/products/[slug]", "page");
+  redirect(
+    skippedPublishCount > 0
+      ? `/admin/products/bulk?saved=partial&skipped=${skippedPublishCount}`
+      : "/admin/products/bulk?saved=1",
+  );
 }
 
 export async function updateOrderAction(formData: FormData) {
@@ -527,6 +689,8 @@ export async function setProductStatusAction(formData: FormData) {
   if (error) redirect("/admin/products?error=status_failed");
   revalidatePath("/admin/products");
   revalidatePath("/fragrances");
+  revalidatePath("/");
+  revalidatePath("/products/[slug]", "page");
   redirect("/admin/products?saved=status");
 }
 
@@ -539,6 +703,8 @@ export async function toggleFeaturedAction(formData: FormData) {
   if (error) redirect("/admin/products?error=featured_failed");
   revalidatePath("/admin/products");
   revalidatePath("/fragrances");
+  revalidatePath("/");
+  revalidatePath("/products/[slug]", "page");
   redirect("/admin/products?saved=featured");
 }
 

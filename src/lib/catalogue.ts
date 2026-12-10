@@ -1,5 +1,10 @@
 import "server-only";
-import { supabaseConfigured } from "@/lib/env";
+import { supabasePublicConfigured } from "@/lib/env";
+import {
+  getTestFixtureCatalogue,
+  getTestFixtureProductBySlug,
+  shouldUseTestFixtures,
+} from "@/lib/catalogue-fixtures";
 import { fragranceCategories, fragranceSeed } from "@/lib/fragrances";
 import { createPublicClient } from "@/lib/supabase/public";
 import type {
@@ -101,7 +106,15 @@ function previewProduct(seedIndex: number): ProductView {
     categoryName: fragranceCategories.find((item) => item.value === fragrance.category)?.label ?? null,
     categorySlug: fragrance.category,
     image: fragrance.image,
-    images: [],
+    images: [
+      {
+        id: `preview-${fragrance.slug}`,
+        url: fragrance.image,
+        alt: `${fragrance.englishName} (${fragrance.hindiName}) incense`,
+        width: null,
+        height: null,
+      },
+    ],
     variants: [],
     featured: false,
     isPreview: true,
@@ -244,8 +257,10 @@ function previewCatalogue(): FragranceView[] {
 }
 
 export async function getFragranceCatalogue(): Promise<FragranceView[]> {
-  if (!supabaseConfigured) return previewCatalogue();
-  return getDatabaseCatalogue();
+  if (shouldUseTestFixtures()) return getTestFixtureCatalogue();
+  if (!supabasePublicConfigured) return previewCatalogue();
+  const dbCatalogue = await getDatabaseCatalogue();
+  return dbCatalogue.length > 0 ? dbCatalogue : previewCatalogue();
 }
 
 export async function getFragranceBySlug(slug: string): Promise<FragranceView | null> {
@@ -254,7 +269,8 @@ export async function getFragranceBySlug(slug: string): Promise<FragranceView | 
 }
 
 export async function getProductBySlug(slug: string): Promise<ProductView | null> {
-  if (!supabaseConfigured) {
+  if (shouldUseTestFixtures()) return getTestFixtureProductBySlug(slug);
+  if (!supabasePublicConfigured) {
     const fragrance = fragranceSeed.find((entry) => entry.slug === slug);
     if (!fragrance) return null;
     return previewProduct(fragranceSeed.indexOf(fragrance));
@@ -278,7 +294,17 @@ export async function getProductBySlug(slug: string): Promise<ProductView | null
     .maybeSingle();
 
   if (error) throw new Error(`Unable to load product: ${error.message}`);
-  if (!data) return null;
+  if (!data) {
+    const { count } = await supabase
+      .from("fragrances")
+      .select("id", { count: "exact", head: true })
+      .eq("active", true);
+    if (!count) {
+      const fragrance = fragranceSeed.find((entry) => entry.slug === slug);
+      if (fragrance) return previewProduct(fragranceSeed.indexOf(fragrance));
+    }
+    return null;
+  }
 
   const product = data as unknown as RawProduct & { fragrances: RawFragrance };
   const fragrance = product.fragrances;
@@ -299,5 +325,5 @@ export async function getAllPricedProducts(): Promise<ProductView[]> {
 }
 
 export function isPreviewMode() {
-  return !supabaseConfigured;
+  return !supabasePublicConfigured;
 }

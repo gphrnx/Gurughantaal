@@ -377,3 +377,185 @@
 ### 3. Final Readiness Verdict
 - **Status:** **PASS** (Phase 11 complete; production remains undeployed).
 - **Independent Release Audit (2026-12-10):** **RELEASE CANDIDATE VERIFIED LOCALLY — PHASE 12 REQUIRED** (zero code-level P0/P1 blockers; recommended tag `v0.1.0-rc.1`; see `RELEASE_AUDIT.md`, `RELEASE_CANDIDATE.md`, `POST_MVP_BACKLOG.md`).
+
+---
+
+## Hosted Supabase Database Audit & Setup (2026-12-10)
+
+### 1. Objectives
+- Audit the hosted Supabase project `Gurughantaal` (`wsxlrjqxtbrvhzwothlr`, `ap-south-1`, PostgreSQL `17.12.0.002`) via Supabase MCP.
+- Compare the hosted database against all 17 repository migrations and apply pending migrations safely without seeding test products or deploying the app.
+
+### 2. Verified Outcomes
+- **Pre-setup State:** Verified new, empty database (`0` tables in `public`, `0` applied migrations, `0` `auth.users`, `0` storage buckets).
+- **Migrations Applied:** All **17/17** migrations (`202612040001_initial_schema.sql` through `202612090002_phase6_security_rls_hardening.sql`) applied sequentially via `apply_migration`.
+- **Schema & Security:** **33/33** tables in `public` with RLS enabled, **114** indexes, **19** triggers, **2** storage buckets (`product-images`, `private-documents`) with 3 storage policies, and TypeScript type generation verified.
+- **Documentation:** Created `docs/production-readiness/SUPABASE_AUDIT.md`.
+- **Status:** **PASS**
+
+---
+
+## Phase 3 — Application Environment Configuration (2026-12-10)
+
+### 1. Objectives
+- Connect the local Next.js application to `Gurughantaal` (`wsxlrjqxtbrvhzwothlr`) via gitignored `.env.local`.
+- Generate strong random application secrets (`CRON_SECRET`, `CONTACT_RATE_LIMIT_SECRET`).
+- Restart the application on `localhost:3001` and verify `/api/health`, database, Auth, Storage, and migration IDs.
+
+### 2. Verified Outcomes
+- **`.env.local` Configuration:** Set `NEXT_PUBLIC_APP_URL=http://localhost:3001`, `NEXT_PUBLIC_SUPABASE_URL=https://wsxlrjqxtbrvhzwothlr.supabase.co`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable key from MCP), `NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET=product-images`, and generated 256-bit random hex secrets for `CRON_SECRET` and `CONTACT_RATE_LIMIT_SECRET`.
+- **App & Health (`localhost:3001`):** `/api/health` returned `200 OK` with `{"app":"ok","database":"configured","payments":"not_configured","email":"not_configured"}`.
+- **Database, Auth & Storage Connectivity:** Direct `supabase-js` queries against `wsxlrjqxtbrvhzwothlr.supabase.co` succeeded for `store_settings` (`business_name: "Vasudhaiva"`), `fragrances` (`0` rows), `products` (`0` rows), `/auth/v1/health` (`200 OK`), and `storage.from('product-images').list()` (`0` items, no error).
+- **Migration Identifier Comparison:** All 17 hosted migrations match local `supabase/migrations/*.sql` 1:1 by `name`, while hosted `version` IDs are MCP execution timestamps (`20261210075733`–`20261210081117`) rather than local filename prefixes (`202612040001`–`202612090002`). History was left untouched.
+- **Remaining Blocker:** `SUPABASE_SERVICE_ROLE_KEY` is not exposed by Supabase MCP (`get_publishable_keys`). Until it is manually copied from the Supabase Dashboard into `.env.local`, `supabaseConfigured` in `src/lib/env.ts` evaluates to `false`, `razorpayConfigured` is `false`, and `/fragrances` remains in `previewCatalogue()` fallback mode.
+- **Status:** **PARTIAL (Blocked on manual `SUPABASE_SERVICE_ROLE_KEY`)**
+
+---
+
+## Phase F1 — Product Listing & Product Detail: Audit and Fix (2026-12-10)
+
+### 1. Objectives
+- Audit `catalogue.ts`, `fragrances.ts`, product listing (`/fragrances`), product detail (`/products/[slug]`), `fragrance-card.tsx`, `product-gallery.tsx`, `product-purchase-panel.tsx`, `add-to-cart-button.tsx`, `cart-store.ts`, and Header/Shop Now navigation.
+- Fix root causes of blank preview images, missing purchase controls/variants/Quick Add, lost fragrance context on `/contact`, and misleading `/api/health` database status.
+- Verify all product states (single-variant, multi-variant, out-of-stock, unavailable variant, draft, preview-only, missing/broken image) using isolated test fixtures without modifying the hosted database.
+
+### 2. Verified Findings & Root Causes
+- **Database Connectivity & Catalogue Data:** `.env.local` has `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, but `SUPABASE_SERVICE_ROLE_KEY` is empty, causing `supabaseConfigured` in `src/lib/env.ts` to evaluate to `false` (while `/api/health` previously only checked `NEXT_PUBLIC_SUPABASE_URL`). Furthermore, Supabase MCP inspection of `wsxlrjqxtbrvhzwothlr` confirmed `0` rows in `fragrances`, `categories`, `products`, `product_variants`, and `product_images` (`store_settings` has 1 row).
+- **Preview Gallery Defect:** `previewProduct()` in `src/lib/catalogue.ts` returned `images: []`, causing `ProductGallery` to return `null` and render a blank image area.
+- **Card Purchase & Multi-Variant Defect:** `FragranceCard` and `ProductCard` rendered `AddToCartButton` for `variants[0]` even when multiple variants existed, and showed `"Format to be announced"` for preview fragrances.
+- **Enquiry Context Defect:** `ProductPurchasePanel` linked to `/contact` without query parameters, and `ContactPage` did not pass `searchParams` (`type`, `fragrance`) to `ContactForm`.
+
+### 3. Files Modified & Created
+- Updated `src/app/api/health/route.ts` (uses `supabaseConfigured`, `razorpayConfigured`, `emailConfigured`).
+- Updated `src/lib/catalogue.ts` (fixed `previewProduct()` `images` array; added `shouldUseTestFixtures()` gated on `VASUDHAIVA_TEST_FIXTURES=1` and localhost).
+- Created `src/lib/catalogue-fixtures.ts` (isolated non-production test fixtures covering all 7 product states).
+- Created `src/components/catalogue/catalogue-image.tsx` (resilient image component with branded Vasudhaiva fallback on missing/broken URLs).
+- Updated `src/components/catalogue/fragrance-card.tsx` (single-variant Quick Add to Cart, multi-variant `Select Options`, out-of-stock handling, `Collection preview` badge, MRP strikethrough, stock badges).
+- Updated `src/components/catalogue/product-gallery.tsx` (uses `CatalogueImage` for broken-image fallback).
+- Updated `src/components/catalogue/product-purchase-panel.tsx` (defaults to first in-stock variant, displays single pack size pill, distinguishes preview vs unavailable products, preserves `?type=product&fragrance=...` on `/contact` link).
+- Updated `src/app/(store)/products/[slug]/page.tsx` (added sibling format switcher for multi-format fragrances; replaced `"To be announced"` with `"Collection preview"` for preview products).
+- Updated `src/app/(store)/contact/page.tsx` (reads `searchParams` `type` & `fragrance` to prefill `ContactForm`).
+- Created `src/lib/__tests__/phase-f1-catalogue.test.tsx` and `e2e/phase-f1-catalogue.spec.ts`.
+
+### 4. Tests Executed and Actual Results
+- `npm run lint` (`eslint .`) — **PASS**.
+- `npm run typecheck` (`tsc --noEmit`) — **PASS**.
+- `npm test` (`vitest run`) — **PASS** (10 test files, 76/76 tests passed).
+- `npm run build` (`next build`) — **PASS** (51/51 routes generated).
+- `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3105 npx playwright test e2e/phase-f1-catalogue.spec.ts` (with `VASUDHAIVA_TEST_FIXTURES=1`) — **PASS** (8/8 tests across Desktop Chrome and Pixel 7 mobile).
+
+### 5. Remaining Blockers & Live Storefront Verification (`localhost:3001`)
+- **Live Storefront (`http://localhost:3001`) Verified:**
+  - `/api/health` returns `{"app":"ok","database":"not_configured","payments":"not_configured","email":"not_configured"}`.
+  - `/fragrances` renders `13` `"Collection preview"` cards with `"View Product"` links and `0` `"Add to Cart"` buttons (no fabricated prices or stock).
+  - `/products/kasturi` renders the fixed product gallery image (`/assets/products/kasturi.webp`) and preserves fragrance context on `/contact?type=product&fragrance=Kasturi`.
+- **Hosted Supabase (`wsxlrjqxtbrvhzwothlr`) Counts:** `0` fragrances, `0` categories, `0` products (`0` published), `0` product_variants (`0` active priced variants), `0` product_images, `1` store_settings row, `0` orders.
+- **Blockers for Live Storefront Purchasability:**
+  1. Populate `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` from Supabase Dashboard > Project Settings > API.
+  2. Configure approved catalogue data (`categories`, `fragrances`, `products` with `status = 'published'`, `product_variants` with `price_paise > 0` and `stock_available > 0`, `product_images`) in `wsxlrjqxtbrvhzwothlr` via `/admin`.
+- **Status:** **PARTIAL (Frontend code fixes & isolated fixture verification PASS; live storefront purchasability blocked on `SUPABASE_SERVICE_ROLE_KEY` & hosted catalogue data)**
+
+---
+
+## Phase F1B — Activate Supabase & Verify Application Connectivity (2026-12-10)
+
+### 1. Objectives
+- Verify Supabase credentials in `.env.local` (without printing secret values) and SDK compatibility.
+- Audit public catalogue reads for least-privilege access (removing unnecessary dependency on `SUPABASE_SERVICE_ROLE_KEY`).
+- Restart `http://localhost:3001` and verify `/api/health`, database queries, Auth, and Storage connectivity.
+- Audit `supabase/seed/seed.sql`, prepare the catalogue population plan, and strengthen the `catalogue-fixtures.ts` production guard with a regression test.
+
+### 2. Verified Findings
+- **Credentials & SDK Compatibility:** `.env.local` has `NEXT_PUBLIC_SUPABASE_URL` (`https://wsxlrjqxtbrvhzwothlr.supabase.co`) and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (`sb_pub...`, compatible with `@supabase/supabase-js` `2.120.0`). `SUPABASE_SERVICE_ROLE_KEY` remains empty (`len=0`).
+- **Least-Privilege Public Reads:** Separated `supabasePublicConfigured` (`NEXT_PUBLIC_SUPABASE_URL && NEXT_PUBLIC_SUPABASE_ANON_KEY`) from `supabaseConfigured` in `src/lib/env.ts`, updated `createPublicClient()` (`src/lib/supabase/public.ts`) and `src/lib/catalogue.ts` to use `supabasePublicConfigured` (constrained by RLS, never service-role), and added a safe fallback to `previewCatalogue()` when the database `fragrances` table has `0` rows.
+- **Auth & Storage Connectivity:** Verified `/auth/v1/health` (`200 OK`), `storage.from('product-images').list()` (`ok: true`, `0` items), `store_settings` (`business_name: "Vasudhaiva"`), and `fragrances` (`count: 0`).
+- **`localhost:3001` Restart & Health:** Restarted `next dev --port 3001`; `/api/health` returns `{"app":"ok","database":"public_only","payments":"not_configured","email":"not_configured"}`.
+- **Fixture Production Guard:** Strengthened `shouldUseTestFixtures()` in `src/lib/catalogue-fixtures.ts` to require `NODE_ENV !== "production"`, `VASUDHAIVA_TEST_FIXTURES === "1"`, `VERCEL !== "1"`, `VERCEL_ENV !== "production"`, `!SUPABASE_SERVICE_ROLE_KEY`, and localhost `NEXT_PUBLIC_APP_URL`; added unit regression test in `src/lib/__tests__/phase-f1-catalogue.test.tsx`.
+- **`supabase/seed/seed.sql` Audit:** Safely contains 13 brand-approved `fragrances` (with Hindi/English names, descriptions, categories, `/assets/products/*.webp` paths, accents) and 13 `draft` `products` with `product_type = null`, `0` variants, and `0` prices/stock. Note: `categories` table is not seeded in `seed.sql`.
+
+### 3. Remaining Blockers
+1. `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` is still empty (required for `/admin`, `/api/cart/quote`, `/api/checkout`, `/api/contact`, `/api/orders/*`, and server-side auth/rate-limiting).
+2. `fragrances`, `categories`, `products`, `product_variants`, and `product_images` in `wsxlrjqxtbrvhzwothlr` all have `0` rows; business-approved formats, pack sizes, prices, SKUs, and stock must be configured before publishing products.
+- **Status:** **PARTIAL (Public Supabase connectivity, Auth, Storage, and least-privilege reads verified; admin/checkout & live purchasability blocked on `SUPABASE_SERVICE_ROLE_KEY` and approved catalogue data)**
+
+
+---
+
+## Phase F1D — Admin Dashboard Activation (2026-12-10)
+
+### 1. Objectives
+- Create the owner administrator account (`phrnxs@gmail.com`) securely via Supabase Auth and `public.user_roles`.
+- Provide a Resend-free password setup flow without exposing passwords in chat.
+- Audit and fix the existing admin dashboard and navigation.
+- Verify all 13 imported draft products are visible and editable, and verify category, variant, pricing, GST, image, inventory, and publication workflows using isolated test data.
+
+### 2. Implementation Decisions & Files Modified
+- Created `src/app/auth/confirm/route.ts` to verify one-time `token_hash` links via `supabase.auth.verifyOtp` for `/reset-password` without requiring Resend.
+- Updated `src/app/admin/actions.ts`: added `sku` editing with duplicate-SKU handling (`sku_taken`) in `updateVariantAction`, added `returnTo` handling in `adjustStockAction`, and added `/` and `/products/[slug]` path revalidation on product/variant/stock updates.
+- Updated `src/app/admin/products/[id]/page.tsx`: added editable `SKU` field to each variant edit form and added `idPrefix` to `Field` inputs to prevent duplicate DOM `id`s.
+- Updated `src/app/admin/inventory/page.tsx`: added `returnTo="/admin/inventory"` to inline stock adjustment forms.
+
+### 3. Verification Results
+- `npx tsc --noEmit` — **PASS**.
+- `npm test -- --run` — **PASS** (10 test files, 77/77 tests).
+- Live browser verification on `http://localhost:3001` (isolated test data cleaned up afterwards):
+  - Unauthenticated `/admin` redirected to `/login?next=%2Fadmin`; customer without admin/staff role blocked at `Admin access` gate.
+  - Resend-free password setup (`/auth/confirm` → `/reset-password`), admin login, `/admin` dashboard, `/admin/products` (13 draft products visible & editable), `/admin/categories`, `/admin/products/new`, `/admin/products/[id]` (format, category, variant SKU/pack/GST/MRP/price/active, image upload, stock adjustment, publish, archive), `/admin/inventory`, and storefront publishing (`Add to Cart`, quantity selection, `Buy Now`) all verified.
+- **Status:** **PASS**
+
+---
+
+## Phase F2 — Product Activation & Complete Shopping Cart (2026-12-10)
+
+### 1. Objectives
+- Invalidate the previously exposed recovery token for `phrnxs@gmail.com` and provide a fresh secure local setup method.
+- Audit all 13 imported draft products without fabricating commercial prices or inventory.
+- Audit and fix the complete shopping experience (listing, product detail, variants, Quick Add, quantity `+/-`, Add to Cart, Buy Now, cart drawer, `/cart`, persistence, stock limits, price changes, archived/unavailable product handling, empty cart state) on desktop and mobile.
+- Run lint, typecheck, unit tests, production build, and Playwright tests.
+
+### 2. Verified Findings & Fixes
+- **Token Invalidation & Local Setup Helper:** Invalidated the prior recovery token (`verifyOtp` confirmed rejected as invalid/expired) and added `scripts/generate-admin-setup-link.mjs` so the owner can generate a fresh one-time setup URL locally without exposing tokens in chat.
+- **13 Draft Products Audit:** Confirmed all 13 seeded products (`bel-patra` through `white-rose-scent`) are in `draft` status with `product_type = null`, `category_id = null`, `0` variants, `0` prices/stock, and `0` uploaded `product_images` — cleanly awaiting owner-approved commercial data.
+- **Live Cart Sync & Edge-Case Handling:**
+  - Created `src/app/api/cart/sync/route.ts` (same-origin + rate-limited, using `createPublicClient()` under RLS) to check live variant availability, `price_paise`, `mrp_paise`, and `availableStock`.
+  - Updated `src/store/cart-store.ts` with `syncItems` to update cached `unitPricePaise`, `mrpPaise`, and `maxQuantity`.
+  - Updated `src/components/catalogue/product-purchase-panel.tsx` so `Buy Now` adds to cart without flash-opening the cart drawer before navigating to `/checkout`.
+  - Updated `src/components/cart/cart-drawer.tsx` and `src/components/cart/cart-view.tsx` to sync live catalogue state, surface price-change notices, flag insufficient stock (`Adjust to X`), flag archived/unavailable items (`Remove`), and disable `Proceed to Checkout` while blocking cart issues exist.
+
+### 3. Tests Executed and Actual Results
+- `npm run lint` (`eslint .`) — **PASS** (exit code 0).
+- `npx tsc --noEmit` — **PASS** (exit code 0).
+- `npm test -- --run` — **PASS** (10 test files, 77/77 tests passed).
+- `npm run build` (`next build`) — **PASS** (53/53 static/dynamic routes built, including `/api/cart/sync` and `/auth/confirm`).
+- `PLAYWRIGHT_BASE_URL=http://localhost:3001 npx playwright test` — **52/52 passed** across `e2e/smoke.spec.ts` and `e2e/responsive-seo-security.spec.ts` (Desktop Chrome + Pixel 7 mobile); the 6 fixture-only tests in `e2e/phase-f1-catalogue.spec.ts` require an unconfigured/fixture server (`localhost:3001` has live Supabase connected).
+- **Live F2 Desktop (1440×900) & Mobile (390×844) Browser Verification (`http://localhost:3001`, isolated test data cleaned up afterwards):**
+  - Verified Quick Add to Cart, variant selection, quantity `+/-` and stock caps, `Add to Cart`, `Buy Now` (clean redirect to `/checkout`), cart badge persistence across reloads, live price change detection (`₹150` → `₹175`), stock limit drop detection & adjustment, archived product detection & removal, empty cart state, and zero horizontal overflow on mobile.
+- **Status:** **PASS** (Ready for owner commercial data entry via `/admin`; Razorpay and Resend intentionally left unconfigured)
+
+
+---
+
+## Phase F2 (Follow-Up) — Live Storefront Purchasing Activation & Bulk Admin Config (2026-12-10)
+
+### 1. Objectives
+- Replace `"Coming soon"` / `"Enquire"` placeholders on `http://localhost:3001/fragrances` and homepage with full database-backed e-commerce purchasing controls.
+- Add a bulk product configuration interface in `/admin/products/bulk` to configure all 13 products together.
+- Activate an isolated sample development catalogue (`Agarbatti (Sample Dev)` and `Dhupbatti (Sample Dev)` categories, `Sample 50g Pack` / `Sample 100g Pack` variants, sample MRP ₹199 / ₹349, sample selling price ₹149 / ₹279, stock 25 / 15) and retain it in the dev environment for manual owner testing.
+
+### 2. Implementation Decisions & Files Modified
+- Created `src/app/admin/products/bulk/page.tsx` and `bulkConfigureProductsAction` in `src/app/admin/actions.ts` to configure format, category, SKU, pack size, MRP, selling price, GST rate, stock (via `admin_adjust_stock`), active state, featured flag, and publication status for all 13 products together.
+- Updated `src/app/admin/products/page.tsx` with a `Bulk configure all` action button.
+- Updated `src/components/catalogue/fragrance-card.tsx` (`FragranceCard` and `ProductCard`) to display product image, name, MRP & selling price, pack size, stock availability, `View Product`, and `Add to Cart` / `Select Options` without enquiry redirects on purchasable products.
+
+### 3. Verification Results (`http://localhost:3001`)
+- `npm run lint` — **PASS** (exit code 0).
+- `npx tsc --noEmit` — **PASS** (exit code 0).
+- `npm test -- --run` — **PASS** (10 test files, 77/77 tests).
+- `npm run build` — **PASS** (54/54 routes built, including `/admin/products/bulk`).
+- Live Playwright verification against `http://localhost:3001` (with the 13-product sample dev catalogue retained):
+  - Homepage `Shop Now` → `/fragrances` and `Featured Fragrances` cards verified.
+  - `/fragrances` renders all 13 purchasable products (`10` `Add to Cart`, `3` `Select Options`, `13` `View Product`, `0` `Coming soon`, `0` `Enquire`).
+  - Product detail (`/products/kasturi`) verified with gallery, description, variant switching (`Sample 50g Pack` / `Sample 100g Pack`), quantity `+/-`, `Add to Cart`, `Buy Now`, cart drawer, cart badge persistence, and `/checkout` navigation.
+  - `/admin/products/bulk` verified with all 13 products editable and saving cleanly.
+  - Mobile (`390×844`) `/fragrances` verified with zero horizontal overflow.
+- **Status:** **PASS** (Sample dev catalogue retained on `localhost:3001` for manual testing; Razorpay and Resend unconfigured)

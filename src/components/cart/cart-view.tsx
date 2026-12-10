@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   Loader2,
   Minus,
@@ -14,6 +15,7 @@ import {
   Trash2,
   Truck,
 } from "lucide-react";
+import type { CartSyncEntry } from "@/app/api/cart/sync/route";
 import { useHydrated } from "@/hooks/use-hydrated";
 import type { CartQuote } from "@/lib/types";
 import { formatINR } from "@/lib/utils";
@@ -24,11 +26,14 @@ export function CartView() {
   const items = useCartStore((state) => state.items);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
+  const syncItems = useCartStore((state) => state.syncItems);
   const clear = useCartStore((state) => state.clear);
   const [coupon, setCoupon] = useState("");
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [quoting, setQuoting] = useState(false);
+  const [syncMap, setSyncMap] = useState<Record<string, CartSyncEntry>>({});
+  const [priceNotice, setPriceNotice] = useState(false);
 
   const localSubtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.unitPricePaise * item.quantity, 0),
@@ -44,20 +49,58 @@ export function CartView() {
     const timer = window.setTimeout(async () => {
       setQuoting(true);
       try {
-        const response = await fetch("/api/cart/quote", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            items: items.map((item) => ({
-              variantId: item.variantId,
-              quantity: item.quantity,
-            })),
-            couponCode: coupon.trim() || null,
+        const [syncRes, quoteRes] = await Promise.all([
+          fetch("/api/cart/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              items: items.map((item) => ({
+                variantId: item.variantId,
+                quantity: item.quantity,
+                unitPricePaise: item.unitPricePaise,
+              })),
+            }),
+          }).catch(() => null),
+          fetch("/api/cart/quote", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              items: items.map((item) => ({
+                variantId: item.variantId,
+                quantity: item.quantity,
+              })),
+              couponCode: coupon.trim() || null,
+            }),
           }),
-        });
-        const data = (await response.json()) as { quote?: CartQuote; message?: string };
+        ]);
+
         if (cancelled) return;
-        if (!response.ok || !data.quote) {
+
+        if (syncRes?.ok) {
+          const syncData = (await syncRes.json()) as { entries?: CartSyncEntry[] };
+          if (!cancelled && Array.isArray(syncData.entries)) {
+            const nextMap: Record<string, CartSyncEntry> = {};
+            let anyPriceChanged = false;
+            for (const entry of syncData.entries) {
+              nextMap[entry.variantId] = entry;
+              if (entry.priceChanged && entry.available) anyPriceChanged = true;
+            }
+            setSyncMap(nextMap);
+            if (anyPriceChanged) setPriceNotice(true);
+            syncItems(
+              syncData.entries.map((entry) => ({
+                variantId: entry.variantId,
+                unitPricePaise: entry.unitPricePaise,
+                mrpPaise: entry.mrpPaise,
+                maxQuantity: entry.availableStock,
+              })),
+            );
+          }
+        }
+
+        const data = (await quoteRes.json()) as { quote?: CartQuote; message?: string };
+        if (cancelled) return;
+        if (!quoteRes.ok || !data.quote) {
           setQuote(null);
           setQuoteError(data.message || "We could not price your cart.");
           return;
@@ -107,6 +150,11 @@ export function CartView() {
     );
   }
 
+  const hasBlockingIssue = items.some((item) => {
+    const status = syncMap[item.variantId];
+    return status && (!status.available || status.issue !== null || item.quantity > item.maxQuantity);
+  });
+
   const totals = quote ?? {
     subtotalPaise: localSubtotal,
     discountPaise: 0,
@@ -139,7 +187,18 @@ export function CartView() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.45fr_0.55fr]">
         <div className="space-y-3">
-          {items.map((item) => (
+          {priceNotice && (
+            <p className="flex items-start gap-2 rounded-xl border border-[#c99a42]/45 bg-[#f7ecd5] px-4 py-3 text-xs text-[#6f4d1e]" role="status">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+              One or more item prices were updated to reflect the latest catalogue pricing.
+            </p>
+          )}
+          {items.map((item) => {
+            const status = syncMap[item.variantId];
+            const isUnavailable = status?.issue === "unavailable";
+            const isOutOfStock = status?.issue === "out_of_stock" || item.maxQuantity <= 0;
+            const isInsufficient = status?.issue === "insufficient_stock" || (!isOutOfStock && item.quantity > item.maxQuantity);
+            return (
             <article
               key={item.variantId}
               className="flex gap-4 rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-3 sm:p-4"
@@ -189,7 +248,7 @@ export function CartView() {
                     <button
                       type="button"
                       onClick={() => setQuantity(item.variantId, item.quantity + 1)}
-                      disabled={item.quantity >= item.maxQuantity}
+                      disabled={item.quantity >= item.maxQuantity || isUnavailable || isOutOfStock}
                       className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#c99a42]/10 disabled:cursor-not-allowed disabled:opacity-35"
                       aria-label={`Increase quantity of ${item.productName}`}
                     >
@@ -200,9 +259,38 @@ export function CartView() {
                     {formatINR(item.unitPricePaise * item.quantity)}
                   </p>
                 </div>
+                {(isUnavailable || isOutOfStock || isInsufficient) && (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#a33a32]/8 px-3 py-2 text-xs text-[#8f322b]" role="alert">
+                    <span>
+                      {isUnavailable
+                        ? "This product is no longer available."
+                        : isOutOfStock
+                          ? "This pack is currently out of stock."
+                          : `Only ${item.maxQuantity} unit${item.maxQuantity === 1 ? "" : "s"} available in stock.`}
+                    </span>
+                    {isInsufficient && item.maxQuantity > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setQuantity(item.variantId, item.maxQuantity)}
+                        className="font-semibold underline"
+                      >
+                        Adjust to {item.maxQuantity}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.variantId)}
+                        className="font-semibold underline"
+                      >
+                        Remove item
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
 
         <aside className="h-fit rounded-xl border border-[#c99a42]/35 bg-[#f7ecd5] p-5 lg:sticky lg:top-[120px]">
@@ -265,9 +353,15 @@ export function CartView() {
             </div>
           </dl>
 
-          <Link href="/checkout" className="btn-gold mt-4 w-full">
-            Proceed to Checkout <ArrowRight size={15} />
-          </Link>
+          {hasBlockingIssue ? (
+            <button type="button" disabled className="btn-gold mt-4 w-full cursor-not-allowed opacity-50">
+              Resolve Cart Issues to Checkout
+            </button>
+          ) : (
+            <Link href="/checkout" className="btn-gold mt-4 w-full">
+              Proceed to Checkout <ArrowRight size={15} />
+            </Link>
+          )}
 
           <div className="mt-4 space-y-2 text-[0.68rem] leading-4 text-[#766b59]">
             <p className="flex items-start gap-2">

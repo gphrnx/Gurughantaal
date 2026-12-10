@@ -76,9 +76,14 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
             Publish only products with verified prices, pack sizes and stock.
           </p>
         </div>
-        <Link href="/admin/products/new" className="btn-gold">
-          <Plus size={15} /> New product
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/products/bulk" className="btn-outline-dark">
+            Bulk configure all
+          </Link>
+          <Link href="/admin/products/new" className="btn-gold">
+            <Plus size={15} /> New product
+          </Link>
+        </div>
       </div>
 
       {params.saved && (

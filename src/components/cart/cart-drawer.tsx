@@ -2,7 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import type { CartSyncEntry } from "@/app/api/cart/sync/route";
 import { OverlayPanel } from "@/components/ui/overlay-panel";
 import { useCartStore } from "@/store/cart-store";
 import { useUIStore } from "@/store/ui-store";
@@ -14,6 +16,62 @@ export function CartDrawer() {
   const items = useCartStore((state) => state.items);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
+  const syncItems = useCartStore((state) => state.syncItems);
+  const [syncMap, setSyncMap] = useState<Record<string, CartSyncEntry>>({});
+  const [priceNotice, setPriceNotice] = useState(false);
+
+  const signature = items.map((item) => `${item.variantId}:${item.quantity}`).join("|");
+
+  useEffect(() => {
+    if (!cartOpen || items.length === 0) return;
+    let cancelled = false;
+    async function refreshCart() {
+      try {
+        const res = await fetch("/api/cart/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: items.map((item) => ({
+              variantId: item.variantId,
+              quantity: item.quantity,
+              unitPricePaise: item.unitPricePaise,
+            })),
+          }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { entries?: CartSyncEntry[] };
+        if (cancelled || !Array.isArray(data.entries)) return;
+        const nextMap: Record<string, CartSyncEntry> = {};
+        let anyPriceChanged = false;
+        for (const entry of data.entries) {
+          nextMap[entry.variantId] = entry;
+          if (entry.priceChanged && entry.available) anyPriceChanged = true;
+        }
+        setSyncMap(nextMap);
+        if (anyPriceChanged) setPriceNotice(true);
+        syncItems(
+          data.entries.map((entry) => ({
+            variantId: entry.variantId,
+            unitPricePaise: entry.unitPricePaise,
+            mrpPaise: entry.mrpPaise,
+            maxQuantity: entry.availableStock,
+          })),
+        );
+      } catch {
+        // Silent fallback to cached cart state
+      }
+    }
+    void refreshCart();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartOpen, signature]);
+
+  const hasBlockingIssue = items.some((item) => {
+    const status = syncMap[item.variantId];
+    return status && (!status.available || status.issue !== null || item.quantity > item.maxQuantity);
+  });
 
   const subtotal = items.reduce((sum, item) => sum + item.unitPricePaise * item.quantity, 0);
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -44,8 +102,19 @@ export function CartDrawer() {
         ) : (
           <>
             <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-4">
+              {priceNotice && (
+                <p className="mb-3 flex items-start gap-2 rounded-lg border border-[#c99a42]/45 bg-[#f7ecd5] px-3 py-2 text-[0.72rem] text-[#6f4d1e]" role="status">
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                  Product pricing was updated to match the latest catalogue.
+                </p>
+              )}
               <ul className="divide-y divide-[#b98b43]/18">
-                {items.map((item) => (
+                {items.map((item) => {
+                  const status = syncMap[item.variantId];
+                  const isUnavailable = status?.issue === "unavailable";
+                  const isOutOfStock = status?.issue === "out_of_stock" || item.maxQuantity <= 0;
+                  const isInsufficient = status?.issue === "insufficient_stock" || (!isOutOfStock && item.quantity > item.maxQuantity);
+                  return (
                   <li key={item.variantId} className="flex gap-4 py-4">
                     <Link
                       href={`/products/${item.productSlug}`}
@@ -100,7 +169,7 @@ export function CartDrawer() {
                           <button
                             type="button"
                             onClick={() => setQuantity(item.variantId, item.quantity + 1)}
-                            disabled={item.quantity >= item.maxQuantity}
+                            disabled={item.quantity >= item.maxQuantity || isUnavailable || isOutOfStock}
                             className="relative grid h-9 w-9 touch-manipulation place-items-center rounded-full after:absolute after:-inset-1 after:content-[''] hover:bg-[#c99a42]/10 disabled:cursor-not-allowed disabled:opacity-35"
                             aria-label={`Increase quantity of ${item.productName}`}
                           >
@@ -111,9 +180,38 @@ export function CartDrawer() {
                           {formatINR(item.unitPricePaise * item.quantity)}
                         </p>
                       </div>
+                      {(isUnavailable || isOutOfStock || isInsufficient) && (
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#a33a32]/8 px-2.5 py-1.5 text-[0.68rem] text-[#8f322b]" role="alert">
+                          <span>
+                            {isUnavailable
+                              ? "No longer available."
+                              : isOutOfStock
+                                ? "Out of stock."
+                                : `Only ${item.maxQuantity} left in stock.`}
+                          </span>
+                          {isInsufficient && item.maxQuantity > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setQuantity(item.variantId, item.maxQuantity)}
+                              className="font-semibold underline"
+                            >
+                              Adjust to {item.maxQuantity}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => removeItem(item.variantId)}
+                              className="font-semibold underline"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </div>
 
@@ -127,9 +225,15 @@ export function CartDrawer() {
               <p className="mt-1 text-[0.68rem] leading-4 text-[#766b59]">
                 Taxes and shipping are confirmed securely on the server before payment.
               </p>
-              <Link href="/checkout" onClick={closeCart} className="btn-gold mt-4 w-full">
-                Proceed to Checkout
-              </Link>
+              {hasBlockingIssue ? (
+                <button type="button" disabled className="btn-gold mt-4 w-full cursor-not-allowed opacity-50">
+                  Resolve Cart Issues to Checkout
+                </button>
+              ) : (
+                <Link href="/checkout" onClick={closeCart} className="btn-gold mt-4 w-full">
+                  Proceed to Checkout
+                </Link>
+              )}
               <Link href="/cart" onClick={closeCart} className="btn-outline-dark mt-2 w-full">
                 View Full Cart
               </Link>

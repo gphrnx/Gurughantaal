@@ -373,13 +373,14 @@ export default async function AdminProductEditPage({ params, searchParams }: Pag
                 <form action={updateVariantAction} className="mt-3 grid gap-2 sm:grid-cols-4">
                   <input type="hidden" name="productId" value={product.id} />
                   <input type="hidden" name="id" value={variant.id} />
-                  <Field label="Pack label" name="packLabel" defaultValue={variant.pack_label} />
-                  <Field label="Net quantity" name="netQuantity" defaultValue={variant.net_quantity || ""} />
-                  <Field label="Weight (g)" name="weightGrams" type="number" defaultValue={String(variant.weight_grams ?? "")} />
-                  <Field label="Tax rate (bps)" name="taxRateBps" type="number" defaultValue={String(variant.tax_rate_bps)} />
-                  <Field label="MRP (₹)" name="mrpRupees" type="number" step="0.01" defaultValue={(variant.mrp_paise / 100).toFixed(2)} />
-                  <Field label="Selling price (₹)" name="priceRupees" type="number" step="0.01" defaultValue={(variant.price_paise / 100).toFixed(2)} />
-                  <Field label="Low-stock threshold" name="lowStockThreshold" type="number" defaultValue={String(variant.low_stock_threshold)} />
+                  <Field idPrefix={variant.id} label="SKU" name="sku" defaultValue={variant.sku} />
+                  <Field idPrefix={variant.id} label="Pack label" name="packLabel" defaultValue={variant.pack_label} />
+                  <Field idPrefix={variant.id} label="Net quantity" name="netQuantity" defaultValue={variant.net_quantity || ""} />
+                  <Field idPrefix={variant.id} label="Weight (g)" name="weightGrams" type="number" defaultValue={String(variant.weight_grams ?? "")} />
+                  <Field idPrefix={variant.id} label="GST rate (bps)" name="taxRateBps" type="number" defaultValue={String(variant.tax_rate_bps)} />
+                  <Field idPrefix={variant.id} label="MRP (₹)" name="mrpRupees" type="number" step="0.01" defaultValue={(variant.mrp_paise / 100).toFixed(2)} />
+                  <Field idPrefix={variant.id} label="Selling price (₹)" name="priceRupees" type="number" step="0.01" defaultValue={(variant.price_paise / 100).toFixed(2)} />
+                  <Field idPrefix={variant.id} label="Low-stock threshold" name="lowStockThreshold" type="number" defaultValue={String(variant.low_stock_threshold)} />
                   <label className="flex items-center gap-2 self-end pb-2 text-[0.72rem] text-[#5c5548]">
                     <input type="checkbox" name="active" defaultChecked={variant.active} className="h-4 w-4 accent-[#8b631f]" />
                     Active
@@ -413,14 +414,14 @@ export default async function AdminProductEditPage({ params, searchParams }: Pag
           </summary>
           <form action={createVariantAction} className="mt-3 grid gap-2 sm:grid-cols-4">
             <input type="hidden" name="productId" value={product.id} />
-            <Field label="SKU" name="sku" defaultValue="" />
-            <Field label="Pack label" name="packLabel" defaultValue="" />
-            <Field label="Net quantity" name="netQuantity" defaultValue="" />
-            <Field label="Weight (g)" name="weightGrams" type="number" defaultValue="" />
-            <Field label="MRP (₹)" name="mrpRupees" type="number" step="0.01" defaultValue="0.00" />
-            <Field label="Selling price (₹)" name="priceRupees" type="number" step="0.01" defaultValue="0.00" />
-            <Field label="GST rate (bps)" name="taxRateBps" type="number" defaultValue="1200" />
-            <Field label="Low-stock threshold" name="lowStockThreshold" type="number" defaultValue="5" />
+            <Field idPrefix="new" label="SKU" name="sku" defaultValue="" />
+            <Field idPrefix="new" label="Pack label" name="packLabel" defaultValue="" />
+            <Field idPrefix="new" label="Net quantity" name="netQuantity" defaultValue="" />
+            <Field idPrefix="new" label="Weight (g)" name="weightGrams" type="number" defaultValue="" />
+            <Field idPrefix="new" label="MRP (₹)" name="mrpRupees" type="number" step="0.01" defaultValue="0.00" />
+            <Field idPrefix="new" label="Selling price (₹)" name="priceRupees" type="number" step="0.01" defaultValue="0.00" />
+            <Field idPrefix="new" label="GST rate (bps)" name="taxRateBps" type="number" defaultValue="1200" />
+            <Field idPrefix="new" label="Low-stock threshold" name="lowStockThreshold" type="number" defaultValue="5" />
             <label className="flex items-center gap-2 self-end pb-2 text-[0.72rem] text-[#5c5548]">
               <input type="checkbox" name="active" className="h-4 w-4 accent-[#8b631f]" />
               Active immediately
@@ -446,18 +447,21 @@ function Field({
   defaultValue,
   type = "text",
   step,
+  idPrefix = "field",
 }: {
   label: string;
   name: string;
   defaultValue: string;
   type?: string;
   step?: string;
+  idPrefix?: string;
 }) {
+  const id = `${idPrefix}-${name}`;
   return (
     <div>
-      <label htmlFor={`${name}-${defaultValue}`} className="field-label">{label}</label>
+      <label htmlFor={id} className="field-label">{label}</label>
       <input
-        id={`${name}-${defaultValue}`}
+        id={id}
         name={name}
         type={type}
         step={step}

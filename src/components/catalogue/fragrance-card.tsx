@@ -1,11 +1,30 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { AddToCartButton } from "@/components/cart/add-to-cart-button";
+import { CatalogueImage } from "@/components/catalogue/catalogue-image";
 import { productTypeLabels } from "@/lib/site";
 import type { FragranceView, ProductView } from "@/lib/types";
-import { formatINR } from "@/lib/utils";
-import { cn } from "@/lib/utils";
+import { cn, formatINR } from "@/lib/utils";
+
+function getPurchaseSummary(product: ProductView | undefined) {
+  const variants = product?.variants ?? [];
+  const eligibleVariants = variants.filter(
+    (variant) => variant.active && variant.pricePaise > 0 && variant.availableStock > 0,
+  );
+  const displayVariant = eligibleVariants[0] ?? variants[0];
+  const minPrice = variants.length ? Math.min(...variants.map((v) => v.pricePaise)) : null;
+  const maxPrice = variants.length ? Math.max(...variants.map((v) => v.pricePaise)) : null;
+
+  return {
+    variants,
+    eligibleVariants,
+    displayVariant,
+    hasMultipleVariants: variants.length > 1,
+    hasMixedPrices: minPrice !== null && maxPrice !== null && minPrice !== maxPrice,
+    minPrice,
+    inStock: eligibleVariants.length > 0,
+  };
+}
 
 export function FragranceCard({
   fragrance,
@@ -19,11 +38,28 @@ export function FragranceCard({
   className?: string;
 }) {
   const currentProduct = product ?? fragrance.products[0];
-  const firstVariant = currentProduct?.variants[0];
-  const detailHref = currentProduct ? `/products/${currentProduct.slug}` : "/fragrances";
+  const detailHref = currentProduct
+    ? `/products/${currentProduct.slug}`
+    : `/contact?type=product&fragrance=${encodeURIComponent(fragrance.englishName)}`;
   const formatLabel = currentProduct?.productType
     ? productTypeLabels[currentProduct.productType]
-    : "Format to be announced";
+    : currentProduct?.isPreview
+      ? "Collection preview"
+      : currentProduct
+        ? "Format pending"
+        : "Coming soon";
+
+  const {
+    variants,
+    eligibleVariants,
+    displayVariant,
+    hasMultipleVariants,
+    hasMixedPrices,
+    minPrice,
+    inStock,
+  } = getPurchaseSummary(currentProduct);
+  const hasMultipleFormats = fragrance.products.length > 1;
+  const showSelectOptions = hasMultipleVariants || hasMultipleFormats;
 
   return (
     <article
@@ -43,9 +79,10 @@ export function FragranceCard({
 
       <Link href={detailHref} className="relative z-[1] mt-2 block" tabIndex={-1} aria-hidden="true">
         <div className="product-image-well aspect-[2.3]">
-          <Image
+          <CatalogueImage
             src={fragrance.image}
             alt={currentProduct?.images[0]?.alt || `${fragrance.englishName} incense illustration`}
+            fallbackTitle={fragrance.englishName}
             fill
             priority={priority}
             sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 220px"
@@ -60,36 +97,63 @@ export function FragranceCard({
 
       <div className="relative z-[1] mt-3 flex flex-wrap items-center justify-center gap-1.5">
         <span className="badge badge-gold !text-[0.6rem]">{formatLabel}</span>
-        {firstVariant && (
+        {variants.length > 0 && (
           <span
             className={cn(
               "badge !text-[0.6rem]",
-              firstVariant.availableStock > 0 ? "badge-success" : "badge-danger",
+              inStock ? "badge-success" : "badge-danger",
             )}
           >
-            {firstVariant.availableStock > 0 ? "In stock" : "Unavailable"}
+            {inStock ? "In stock" : "Out of stock"}
+          </span>
+        )}
+        {displayVariant && (
+          <span className="text-[0.66rem] font-medium text-[#6c6253]">
+            {hasMultipleVariants
+              ? `${variants.length} pack sizes`
+              : inStock
+                ? `${displayVariant.packLabel} · ${displayVariant.availableStock} available`
+                : displayVariant.packLabel}
           </span>
         )}
       </div>
 
       <div className="relative z-[1] mt-auto pt-3">
-        {firstVariant ? (
-          <div className="flex items-center justify-between gap-2 border-t border-[#b98b43]/22 pt-3">
-            <div>
+        {currentProduct && displayVariant ? (
+          <div className="space-y-2.5 border-t border-[#b98b43]/22 pt-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-display text-lg font-semibold leading-none text-[#061322]">
-                {formatINR(firstVariant.pricePaise)}
+                {hasMixedPrices && minPrice !== null
+                  ? `From ${formatINR(minPrice)}`
+                  : formatINR(displayVariant.pricePaise)}
               </p>
-              {firstVariant.mrpPaise > firstVariant.pricePaise && (
-                <p className="mt-1 text-[0.65rem] text-[#7d7260] line-through">
-                  MRP {formatINR(firstVariant.mrpPaise)}
+              {displayVariant.mrpPaise > displayVariant.pricePaise && !hasMixedPrices && (
+                <p className="text-[0.68rem] text-[#7d7260] line-through">
+                  MRP {formatINR(displayVariant.mrpPaise)}
                 </p>
               )}
             </div>
-            <AddToCartButton product={currentProduct} variant={firstVariant} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={detailHref} className="btn-outline-dark btn-sm flex-1">
+                View Product
+              </Link>
+              {showSelectOptions ? (
+                <Link href={detailHref} className="btn-gold btn-sm flex-1">
+                  Select Options
+                  <ArrowRight size={14} />
+                </Link>
+              ) : eligibleVariants.length === 1 ? (
+                <AddToCartButton
+                  product={currentProduct}
+                  variant={eligibleVariants[0]}
+                  className="flex-1"
+                />
+              ) : null}
+            </div>
           </div>
         ) : (
           <Link href={detailHref} className="btn-gold btn-sm w-full">
-            View Details
+            {currentProduct ? "View Product" : "Enquire"}
             <ArrowRight size={14} />
           </Link>
         )}
@@ -105,17 +169,27 @@ export function ProductCard({
   product: ProductView;
   priority?: boolean;
 }) {
-  const firstVariant = product.variants[0];
+  const {
+    variants,
+    eligibleVariants,
+    displayVariant,
+    hasMultipleVariants,
+    hasMixedPrices,
+    minPrice,
+    inStock,
+  } = getPurchaseSummary(product);
+
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[#c99a42]/35 bg-[#fffaf0] shadow-[0_10px_30px_rgba(3,14,27,0.08)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_42px_rgba(3,14,27,0.14)]">
-      <Link href={`/products/${product.slug}`} className="relative block aspect-[4/5] overflow-hidden bg-[#f3e4c7]">
-        <Image
+      <Link href={`/products/${product.slug}`} className="relative block aspect-[4/3] overflow-hidden bg-[#f3e4c7]">
+        <CatalogueImage
           src={product.image}
           alt={product.images[0]?.alt || product.englishName}
+          fallbackTitle={product.englishName}
           fill
           priority={priority}
           sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 280px"
-          className="object-cover transition duration-500 group-hover:scale-[1.025]"
+          className="object-contain p-3 transition duration-500 group-hover:scale-[1.025]"
         />
         {product.featured && (
           <span className="badge badge-dark absolute left-3 top-3">House selection</span>
@@ -132,34 +206,58 @@ export function ProductCard({
         <p className="mt-1.5 line-clamp-2 text-[0.78rem] leading-5 text-[#6f6657]">
           {product.shortDescription}
         </p>
-        <div className="mt-2 flex items-center gap-1.5">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {product.productType && (
             <span className="badge badge-gold !text-[0.6rem]">{productTypeLabels[product.productType]}</span>
           )}
-          {firstVariant && (
-            <span className="text-[0.66rem] text-[#7d7260]">{firstVariant.packLabel}</span>
+          {variants.length > 0 && (
+            <span className={cn("badge !text-[0.6rem]", inStock ? "badge-success" : "badge-danger")}>
+              {inStock ? "In stock" : "Out of stock"}
+            </span>
+          )}
+          {displayVariant && (
+            <span className="text-[0.66rem] text-[#7d7260]">
+              {hasMultipleVariants
+                ? `${variants.length} pack sizes`
+                : inStock
+                  ? `${displayVariant.packLabel} · ${displayVariant.availableStock} available`
+                  : displayVariant.packLabel}
+            </span>
           )}
         </div>
-        <div className="mt-auto flex items-end justify-between gap-2 pt-4">
-          <div>
-            {firstVariant ? (
+        <div className="mt-auto space-y-2.5 pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            {displayVariant ? (
               <>
                 <p className="font-display text-xl font-semibold leading-none text-[#061322]">
-                  {formatINR(firstVariant.pricePaise)}
+                  {hasMixedPrices && minPrice !== null
+                    ? `From ${formatINR(minPrice)}`
+                    : formatINR(displayVariant.pricePaise)}
                 </p>
-                <p className="mt-1 text-[0.62rem] text-[#7d7260]">Inclusive of applicable taxes</p>
+                {displayVariant.mrpPaise > displayVariant.pricePaise && !hasMixedPrices && (
+                  <p className="text-[0.65rem] text-[#7d7260] line-through">
+                    MRP {formatINR(displayVariant.mrpPaise)}
+                  </p>
+                )}
               </>
             ) : (
-              <p className="text-xs text-[#7d7260]">Unavailable</p>
+              <p className="text-xs text-[#7d7260]">
+                {product.isPreview ? "Collection preview" : "Unavailable"}
+              </p>
             )}
           </div>
-          {firstVariant ? (
-            <AddToCartButton product={product} variant={firstVariant} />
-          ) : (
-            <Link href={`/products/${product.slug}`} className="btn-outline-dark btn-sm">
-              Details
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={`/products/${product.slug}`} className="btn-outline-dark btn-sm flex-1">
+              View Product
             </Link>
-          )}
+            {hasMultipleVariants ? (
+              <Link href={`/products/${product.slug}`} className="btn-gold btn-sm flex-1">
+                Select Options
+              </Link>
+            ) : eligibleVariants.length === 1 ? (
+              <AddToCartButton product={product} variant={eligibleVariants[0]} className="flex-1" />
+            ) : null}
+          </div>
         </div>
       </div>
     </article>
