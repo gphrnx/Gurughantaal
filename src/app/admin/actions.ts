@@ -1,0 +1,1178 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getCurrentProfile } from "@/lib/supabase/auth";
+import { createAuthClient } from "@/lib/supabase/auth";
+import { env, razorpayConfigured } from "@/lib/env";
+import { executeAdminRefund } from "@/lib/payments/refunds";
+import { sendTransactionalEmail } from "@/lib/notifications/email";
+import { absoluteUrl, formatINR } from "@/lib/utils";
+import {
+  couponDiscountValue,
+  isSafeLocalAssetPath,
+  isUuid,
+  isValidCouponCode,
+  isValidSlug,
+  normaliseCouponCode,
+  normaliseSlug,
+  parseBannerText,
+  parseIstDateTime,
+  parseOptionalEmail,
+  parseShippingPaise,
+  parseSocialLinks,
+  parseTaxConfig,
+  parseUuidArray,
+  rupeesToPaise,
+  sniffImageType,
+} from "@/lib/admin/validation";
+import type { FulfilmentStatus, ProductType } from "@/lib/types";
+
+const productStatuses = ["draft", "published", "archived"] as const;
+const productTypes = ["agarbatti", "dhupbatti"] as const;
+const fulfilmentStatuses = [
+  "pending_confirmation",
+  "confirmed",
+  "processing",
+  "packed",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "returned",
+] as const;
+const enquiryStatuses = ["new", "in_progress", "resolved", "closed", "spam"] as const;
+const contentStatuses = ["draft", "published", "archived"] as const;
+
+async function requireStaffClient() {
+  const supabase = await createAuthClient();
+  if (!supabase) redirect("/admin?error=not_configured");
+  const context = await getCurrentProfile();
+  if (!context?.isAdmin) redirect("/login?next=/admin");
+  return { supabase, context };
+}
+
+async function requireAdminClient() {
+  const { supabase, context } = await requireStaffClient();
+  if (!context.isSuperAdmin) redirect("/admin?error=admin_required");
+  return { supabase, context };
+}
+
+function str(formData: FormData, key: string) {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function int(formData: FormData, key: string, fallback = 0) {
+  const parsed = Number.parseInt(str(formData, key), 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function rupees(formData: FormData, key: string, fallbackPaiseKey: string) {
+  const raw = str(formData, key);
+  if (raw === "") return int(formData, fallbackPaiseKey);
+  const parsed = Number.parseFloat(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return Math.round(parsed * 100);
+}
+
+function bool(formData: FormData, key: string) {
+  return formData.get(key) === "on" || formData.get(key) === "true";
+}
+
+function oneOf<T extends string>(value: string, allowed: readonly T[], fallback: T): T {
+  return (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
+type AuthClient = Awaited<ReturnType<typeof createAuthClient>>;
+
+async function audit(
+  supabase: NonNullable<AuthClient>,
+  action: string,
+  entityType: string,
+  entityId: string | null,
+  after?: Record<string, unknown>,
+) {
+  // Audit logging must never hide a successful business change. The RPC
+  // re-checks the caller's role and is skipped if the migration is not applied.
+  await supabase.rpc("log_admin_action", {
+    p_action: action,
+    p_entity_type: entityType,
+    p_entity_id: entityId,
+    p_before: null,
+    p_after: after ?? null,
+  });
+}
+
+async function productIsPublishable(
+  supabase: NonNullable<AuthClient>,
+  productId: string,
+) {
+  const { data } = await supabase
+    .from("product_variants")
+    .select("id, price_paise, active")
+    .eq("product_id", productId)
+    .eq("active", true)
+    .gt("price_paise", 0)
+    .limit(1);
+  return Boolean(data && data.length > 0);
+}
+
+const imageTypes: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/avif": "avif",
+};
+const maxImageBytes = 5 * 1024 * 1024;
+
+export async function updateProductAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const id = str(formData, "id");
+  if (!id) redirect("/admin/products?error=missing_product");
+
+  const status = oneOf(str(formData, "status"), productStatuses, "draft");
+  const productTypeRaw = str(formData, "productType");
+  const productType: ProductType | null = productTypeRaw
+    ? oneOf(productTypeRaw, productTypes, "agarbatti")
+    : null;
+
+  const patch: Record<string, unknown> = {
+    category_id: str(formData, "categoryId") || null,
+    short_description: str(formData, "shortDescription") || null,
+    description: str(formData, "description") || null,
+    product_type: productType,
+    status,
+    featured: bool(formData, "featured"),
+    fragrance_profile: str(formData, "fragranceProfile") || null,
+    ingredients: str(formData, "ingredients") || null,
+    how_to_use: str(formData, "howToUse") || null,
+    safety_guidance: str(formData, "safetyGuidance") || null,
+    net_quantity: str(formData, "netQuantity") || null,
+    hsn_code: str(formData, "hsnCode") || null,
+    country_of_origin: str(formData, "countryOfOrigin") || null,
+    manufacturer_name: str(formData, "manufacturerName") || null,
+    manufacturer_address: str(formData, "manufacturerAddress") || null,
+    packer_name: str(formData, "packerName") || null,
+    packer_address: str(formData, "packerAddress") || null,
+    consumer_care: str(formData, "consumerCare") || null,
+    seo_title: str(formData, "seoTitle") || null,
+    seo_description: str(formData, "seoDescription") || null,
+  };
+
+  if (status === "published" && !(await productIsPublishable(supabase, id))) {
+    redirect(`/admin/products/${id}?error=not_publishable`);
+  }
+
+  if (status === "published") {
+    patch.published_at = new Date().toISOString();
+    patch.archived_at = null;
+  } else if (status === "archived") {
+    patch.archived_at = new Date().toISOString();
+  } else {
+    patch.published_at = null;
+  }
+
+  const { error } = await supabase.from("products").update(patch).eq("id", id);
+  if (error) redirect(`/admin/products/${id}?error=save_failed`);
+
+  await audit(supabase, "product.updated", "product", id, {
+    status,
+    featured: patch.featured,
+    category_id: patch.category_id,
+  });
+
+  revalidatePath("/admin/products");
+  revalidatePath(`/admin/products/${id}`);
+  revalidatePath("/fragrances");
+  redirect(`/admin/products/${id}?saved=1`);
+}
+
+export async function updateVariantAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const productId = str(formData, "productId");
+  const id = str(formData, "id");
+  if (!productId || !id) redirect("/admin/products?error=missing_variant");
+
+  const mrp = Math.max(0, rupees(formData, "mrpRupees", "mrpPaise"));
+  const price = Math.max(0, rupees(formData, "priceRupees", "pricePaise"));
+  if (price > mrp) {
+    redirect(`/admin/products/${productId}?error=price_above_mrp`);
+  }
+
+  const active = bool(formData, "active");
+  if (active && price <= 0) {
+    redirect(`/admin/products/${productId}?error=invalid_price`);
+  }
+
+  if (!active) {
+    const { data: product } = await supabase
+      .from("products")
+      .select("status")
+      .eq("id", productId)
+      .maybeSingle();
+    if (product?.status === "published") {
+      const { data: remaining } = await supabase
+        .from("product_variants")
+        .select("id")
+        .eq("product_id", productId)
+        .eq("active", true)
+        .gt("price_paise", 0)
+        .neq("id", id)
+        .limit(1);
+      if (!remaining || remaining.length === 0) {
+        redirect(`/admin/products/${productId}?error=not_publishable`);
+      }
+    }
+  }
+
+  const { error } = await supabase
+    .from("product_variants")
+    .update({
+      pack_label: str(formData, "packLabel") || "Pack",
+      net_quantity: str(formData, "netQuantity") || null,
+      weight_grams: int(formData, "weightGrams") || null,
+      mrp_paise: mrp,
+      price_paise: price,
+      tax_rate_bps: Math.min(5000, Math.max(0, int(formData, "taxRateBps"))),
+      low_stock_threshold: Math.max(0, int(formData, "lowStockThreshold", 5)),
+      active,
+    })
+    .eq("id", id)
+    .eq("product_id", productId);
+
+  if (error) redirect(`/admin/products/${productId}?error=variant_save_failed`);
+  revalidatePath(`/admin/products/${productId}`);
+  revalidatePath("/fragrances");
+  redirect(`/admin/products/${productId}?saved=variant`);
+}
+
+export async function adjustStockAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const productId = str(formData, "productId");
+  const variantId = str(formData, "variantId");
+  const delta = int(formData, "delta");
+  const note = str(formData, "note") || null;
+
+  if (!variantId || !isUuid(variantId) || delta === 0) {
+    redirect(`/admin/products/${productId}?error=invalid_adjustment`);
+  }
+
+  const { error } = await supabase.rpc("admin_adjust_stock", {
+    p_variant_id: variantId,
+    p_delta: delta,
+    p_reason: delta > 0 ? "restock" : "adjustment",
+    p_note: note,
+  });
+
+  if (error) {
+    const msg = error.message || "";
+    if (msg.includes("VARIANT_NOT_FOUND")) {
+      redirect(`/admin/products/${productId}?error=variant_not_found`);
+    }
+    if (msg.includes("STOCK_BELOW_RESERVED") || msg.includes("NEGATIVE_STOCK")) {
+      redirect(`/admin/products/${productId}?error=stock_below_reserved`);
+    }
+    redirect(`/admin/products/${productId}?error=stock_update_failed`);
+  }
+
+  revalidatePath(`/admin/products/${productId}`);
+  revalidatePath("/admin/inventory");
+  revalidatePath("/fragrances");
+  redirect(`/admin/products/${productId}?saved=stock`);
+}
+
+export async function updateOrderAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const orderId = str(formData, "orderId");
+  const orderNumber = str(formData, "orderNumber");
+  if (!orderId) redirect("/admin/orders?error=missing_order");
+
+  const fulfilment = oneOf(
+    str(formData, "fulfilmentStatus"),
+    fulfilmentStatuses,
+    "pending_confirmation",
+  ) as FulfilmentStatus;
+  const note = str(formData, "note") || null;
+
+  if (fulfilment === "cancelled") {
+    // Cancellation releases stock reservations and coupon usage. It must go
+    // through the transactional RPC instead of a bare status update.
+    const { error: cancelError } = await supabase.rpc("admin_cancel_order", {
+      p_order_id: orderId,
+      p_reason: note,
+    });
+    if (cancelError) {
+      const reason = cancelError.message.includes("ORDER_ALREADY_PAID")
+        ? "paid_order_not_cancellable"
+        : "order_cancel_failed";
+      redirect(`/admin/orders/${orderNumber}?error=${reason}`);
+    }
+    revalidatePath("/admin/orders");
+    revalidatePath(`/admin/orders/${orderNumber}`);
+    revalidatePath("/account/orders");
+    redirect(`/admin/orders/${orderNumber}?saved=cancelled`);
+  }
+
+  const { error } = await supabase.rpc("admin_update_fulfilment", {
+    p_order_id: orderId,
+    p_status: fulfilment,
+    p_note: note,
+  });
+
+  if (error) {
+    const code = error.message.includes("ORDER_RECONCILIATION_REQUIRED")
+      ? "reconciliation_pending"
+      : error.message.includes("ORDER_NOT_PAID")
+        ? "order_not_paid"
+        : error.message.includes("INVALID_FULFILMENT_TRANSITION")
+          ? "invalid_fulfilment_transition"
+          : "order_update_failed";
+    redirect(`/admin/orders/${orderNumber}?error=${code}`);
+  }
+
+  // The RPC updates the order and attaches the note to the status-history row
+  // created by the orders_status_history trigger.
+
+  await audit(supabase, "order.fulfilment_updated", "order", orderId, {
+    fulfilment_status: fulfilment,
+    note,
+  });
+
+  const courierName = str(formData, "courierName");
+  const trackingNumber = str(formData, "trackingNumber");
+  const trackingUrl = str(formData, "trackingUrl");
+
+  if (courierName || trackingNumber || trackingUrl) {
+    const shipmentStatus =
+      fulfilment === "delivered"
+        ? "delivered"
+        : fulfilment === "shipped"
+          ? "in_transit"
+          : "pending";
+    const { error: shipmentError } = await supabase.rpc("admin_upsert_shipment", {
+      p_order_id: orderId,
+      p_courier_name: courierName || null,
+      p_tracking_number: trackingNumber || null,
+      p_tracking_url: trackingUrl || null,
+      p_status: shipmentStatus,
+    });
+    if (shipmentError) {
+      const code = shipmentError.message.includes("INVALID_TRACKING_URL")
+        ? "invalid_tracking_url"
+        : "shipment_update_failed";
+      redirect(`/admin/orders/${orderNumber}?error=${code}`);
+    }
+  }
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderNumber}`);
+  revalidatePath(`/account/orders/${orderNumber}`);
+  redirect(`/admin/orders/${orderNumber}?saved=1`);
+}
+
+export async function updateEnquiryAction(formData: FormData) {
+  const { supabase, context } = await requireStaffClient();
+  const id = str(formData, "id");
+  if (!id) redirect("/admin/enquiries?error=missing_enquiry");
+  const status = oneOf(str(formData, "status"), enquiryStatuses, "new");
+
+  const { error } = await supabase
+    .from("contact_enquiries")
+    .update({
+      status,
+      internal_notes: str(formData, "internalNotes") || null,
+      assigned_to: context.user.id,
+    })
+    .eq("id", id);
+
+  if (error) redirect("/admin/enquiries?error=update_failed");
+  revalidatePath("/admin/enquiries");
+  redirect("/admin/enquiries?saved=1");
+}
+
+export async function updateSettingsAction(formData: FormData) {
+  const { supabase, context } = await requireAdminClient();
+
+  const contactEmail = parseOptionalEmail(str(formData, "contactEmail"));
+  if (contactEmail === undefined) redirect("/admin/settings?error=invalid_email");
+  const bulkEmail = parseOptionalEmail(str(formData, "bulkEmail"));
+  if (bulkEmail === undefined) redirect("/admin/settings?error=invalid_email");
+
+  const logoRaw = str(formData, "logoUrl");
+  let logoUrl: string | null = null;
+  if (logoRaw) {
+    if (logoRaw.startsWith("/assets/")) {
+      if (!isSafeLocalAssetPath(logoRaw)) redirect("/admin/settings?error=invalid_logo_url");
+      logoUrl = logoRaw;
+    } else {
+      try {
+        const parsed = new URL(logoRaw);
+        const allowed =
+          (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+          parsed.hostname.endsWith(".supabase.co") &&
+          parsed.pathname.startsWith("/storage/v1/object/public/");
+        if (!allowed) redirect("/admin/settings?error=invalid_logo_url");
+        logoUrl = parsed.toString();
+      } catch {
+        redirect("/admin/settings?error=invalid_logo_url");
+      }
+    }
+  }
+
+  const { data: current } = await supabase
+    .from("store_settings")
+    .select("tax_config, social_links")
+    .eq("id", true)
+    .maybeSingle();
+
+  const flatShippingPaise = parseShippingPaise(str(formData, "flatShippingPaise"), 10_000_000);
+  const freeShippingThresholdPaise = parseShippingPaise(
+    str(formData, "freeShippingThresholdPaise"),
+    100_000_000,
+  );
+  if (flatShippingPaise === null || freeShippingThresholdPaise === null) {
+    redirect("/admin/settings?error=invalid_shipping");
+  }
+
+  const taxConfig = parseTaxConfig({
+    existing: current?.tax_config,
+    defaultRatePercent: str(formData, "defaultTaxRatePercent"),
+  });
+
+  const socialLinks = parseSocialLinks({
+    instagram: str(formData, "socialInstagram"),
+    facebook: str(formData, "socialFacebook"),
+    youtube: str(formData, "socialYoutube"),
+    x: str(formData, "socialX"),
+  });
+
+  const { error } = await supabase
+    .from("store_settings")
+    .update({
+      business_name: str(formData, "businessName") || "Vasudhaiva",
+      logo_url: logoUrl,
+      contact_phone: str(formData, "contactPhone") || null,
+      contact_email: contactEmail,
+      bulk_email: bulkEmail,
+      business_address: str(formData, "businessAddress") || null,
+      business_hours: str(formData, "businessHours") || null,
+      gstin: str(formData, "gstin") || null,
+      flat_shipping_paise: flatShippingPaise,
+      free_shipping_threshold_paise: freeShippingThresholdPaise,
+      announcement_banner: parseBannerText(str(formData, "announcementBanner")),
+      tax_config: taxConfig,
+      social_links: socialLinks,
+      updated_by: context.user.id,
+    })
+    .eq("id", true);
+
+  if (error) redirect("/admin/settings?error=save_failed");
+  await audit(supabase, "settings.updated", "store_settings", "true", {
+    business_name: str(formData, "businessName"),
+    shipping_changed: true,
+    tax_config: taxConfig,
+  });
+  revalidatePath("/admin/settings");
+  revalidatePath("/", "layout");
+  redirect("/admin/settings?saved=1");
+}
+
+export async function upsertContentAction(formData: FormData) {
+  const { supabase, context } = await requireAdminClient();
+  const slug = str(formData, "slug").toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    redirect("/admin/content?error=invalid_slug");
+  }
+  const status = oneOf(str(formData, "status"), contentStatuses, "draft");
+
+  const { error } = await supabase.from("content_pages").upsert(
+    {
+      slug,
+      title: str(formData, "title") || slug,
+      body_markdown: str(formData, "bodyMarkdown"),
+      status,
+      seo_title: str(formData, "seoTitle") || null,
+      seo_description: str(formData, "seoDescription") || null,
+      published_at: status === "published" ? new Date().toISOString() : null,
+      updated_by: context.user.id,
+    },
+    { onConflict: "slug" },
+  );
+
+  if (error) redirect("/admin/content?error=save_failed");
+  revalidatePath("/admin/content");
+  redirect("/admin/content?saved=1");
+}
+
+export async function setProductStatusAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const id = str(formData, "id");
+  const status = oneOf(str(formData, "status"), productStatuses, "draft");
+  if (!id) redirect("/admin/products?error=missing_product");
+  if (status === "published" && !(await productIsPublishable(supabase, id))) {
+    redirect("/admin/products?error=not_publishable");
+  }
+
+  const patch: Record<string, unknown> = { status };
+  if (status === "published") {
+    patch.published_at = new Date().toISOString();
+    patch.archived_at = null;
+  } else if (status === "archived") {
+    patch.archived_at = new Date().toISOString();
+  } else {
+    patch.published_at = null;
+  }
+
+  const { error } = await supabase.from("products").update(patch).eq("id", id);
+  if (error) redirect("/admin/products?error=status_failed");
+  revalidatePath("/admin/products");
+  revalidatePath("/fragrances");
+  redirect("/admin/products?saved=status");
+}
+
+export async function toggleFeaturedAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const id = str(formData, "id");
+  const featured = bool(formData, "featured");
+  if (!id) redirect("/admin/products?error=missing_product");
+  const { error } = await supabase.from("products").update({ featured }).eq("id", id);
+  if (error) redirect("/admin/products?error=featured_failed");
+  revalidatePath("/admin/products");
+  revalidatePath("/fragrances");
+  redirect("/admin/products?saved=featured");
+}
+
+// ─────────────────────────────────────────────────────────────
+// Catalogue: create products, variants, images
+// ─────────────────────────────────────────────────────────────
+export async function createProductAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+
+  const fragranceId = str(formData, "fragranceId");
+  const categoryId = str(formData, "categoryId") || null;
+  const slug = normaliseSlug(str(formData, "slug"));
+  if (!fragranceId || !isUuid(fragranceId)) redirect("/admin/products/new?error=missing_fragrance");
+  if (!isValidSlug(slug)) redirect("/admin/products/new?error=invalid_slug");
+
+  const productTypeRaw = str(formData, "productType");
+  const productType: ProductType | null = productTypeRaw
+    ? oneOf(productTypeRaw, productTypes, "agarbatti")
+    : null;
+
+  const sku = str(formData, "sku").toUpperCase();
+  const packLabel = str(formData, "packLabel") || "Pack";
+  const mrp = rupeesToPaise(str(formData, "mrpRupees"));
+  const price = rupeesToPaise(str(formData, "priceRupees"));
+
+  if (!sku || mrp === null || price === null || price > mrp) {
+    redirect("/admin/products/new?error=invalid_variant");
+  }
+
+  const { data: createdId, error } = await supabase.rpc("admin_create_product_with_variant", {
+    p_fragrance_id: fragranceId,
+    p_category_id: categoryId,
+    p_slug: slug,
+    p_short_description: str(formData, "shortDescription") || null,
+    p_product_type: productType,
+    p_sku: sku,
+    p_pack_label: packLabel,
+    p_mrp_paise: mrp,
+    p_price_paise: price,
+    p_tax_rate_bps: Math.min(5000, Math.max(0, int(formData, "taxRateBps", 1200))),
+  });
+
+  if (error || !createdId) {
+    const msg = error?.message || "";
+    if (error?.code === "23505" && msg.includes("sku")) {
+      redirect("/admin/products/new?error=sku_taken");
+    }
+    if (error?.code === "23505") {
+      redirect("/admin/products/new?error=slug_taken");
+    }
+    redirect("/admin/products/new?error=create_failed");
+  }
+
+  revalidatePath("/admin/products");
+  revalidatePath("/fragrances");
+  redirect(`/admin/products/${createdId}?saved=created`);
+}
+
+export async function createVariantAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const productId = str(formData, "productId");
+  const sku = str(formData, "sku").toUpperCase();
+  const packLabel = str(formData, "packLabel");
+  if (!productId || !sku || !packLabel) {
+    redirect(`/admin/products/${productId}?error=missing_variant_fields`);
+  }
+
+  const mrp = rupeesToPaise(str(formData, "mrpRupees"));
+  const price = rupeesToPaise(str(formData, "priceRupees"));
+  if (mrp === null || price === null) {
+    redirect(`/admin/products/${productId}?error=invalid_price`);
+  }
+  if (price > mrp) {
+    redirect(`/admin/products/${productId}?error=price_above_mrp`);
+  }
+  const active = bool(formData, "active");
+  if (active && price <= 0) {
+    redirect(`/admin/products/${productId}?error=invalid_price`);
+  }
+
+  const { data: last } = await supabase
+    .from("product_variants")
+    .select("position")
+    .eq("product_id", productId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const { error } = await supabase.from("product_variants").insert({
+    product_id: productId,
+    sku,
+    pack_label: packLabel,
+    net_quantity: str(formData, "netQuantity") || null,
+    weight_grams: int(formData, "weightGrams") || null,
+    mrp_paise: mrp,
+    price_paise: price,
+    tax_rate_bps: Math.min(5000, Math.max(0, int(formData, "taxRateBps", 1200))),
+    low_stock_threshold: Math.max(0, int(formData, "lowStockThreshold", 5)),
+    stock_available: 0,
+    stock_reserved: 0,
+    active,
+    position: (last?.position ?? -1) + 1,
+  });
+
+  if (error) {
+    const reason = error.code === "23505" ? "sku_taken" : "variant_create_failed";
+    redirect(`/admin/products/${productId}?error=${reason}`);
+  }
+
+  await audit(supabase, "variant.created", "product", productId, { sku });
+  revalidatePath(`/admin/products/${productId}`);
+  revalidatePath("/fragrances");
+  redirect(`/admin/products/${productId}?saved=variant_created`);
+}
+
+export async function uploadProductImageAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const productId = str(formData, "productId");
+  const file = formData.get("image");
+  if (!productId || !isUuid(productId)) redirect("/admin/products?error=missing_product");
+  if (!(file instanceof File) || file.size === 0) {
+    redirect(`/admin/products/${productId}?error=image_missing`);
+  }
+  const extension = imageTypes[file.type];
+  if (!extension) redirect(`/admin/products/${productId}?error=image_type`);
+  if (file.size > maxImageBytes) {
+    redirect(`/admin/products/${productId}?error=image_too_large`);
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (sniffImageType(bytes) !== extension) {
+    redirect(`/admin/products/${productId}?error=image_type`);
+  }
+
+  const { data: product } = await supabase
+    .from("products")
+    .select("slug")
+    .eq("id", productId)
+    .maybeSingle();
+
+  const { data: last } = await supabase
+    .from("product_images")
+    .select("position")
+    .eq("product_id", productId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const path = `products/${productId}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+  const { error: uploadError } = await supabase.storage
+    .from(env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET)
+    .upload(path, file, {
+      contentType: file.type,
+      cacheControl: "31536000",
+      upsert: false,
+    });
+
+  if (uploadError) redirect(`/admin/products/${productId}?error=image_upload_failed`);
+
+  const { data: publicUrl } = supabase.storage
+    .from(env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET)
+    .getPublicUrl(path);
+
+  const { error: insertError } = await supabase.from("product_images").insert({
+    product_id: productId,
+    url: publicUrl.publicUrl,
+    storage_path: path,
+    alt_text: str(formData, "altText") || null,
+    position: (last?.position ?? -1) + 1,
+  });
+
+  if (insertError) {
+    await supabase.storage.from(env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET).remove([path]);
+    redirect(`/admin/products/${productId}?error=image_save_failed`);
+  }
+
+  revalidatePath(`/admin/products/${productId}`);
+  revalidatePath("/fragrances");
+  if (product?.slug) revalidatePath(`/products/${product.slug}`);
+  redirect(`/admin/products/${productId}?saved=image`);
+}
+
+export async function deleteProductImageAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const productId = str(formData, "productId");
+  const imageId = str(formData, "imageId");
+  if (!productId || !imageId || !isUuid(productId) || !isUuid(imageId)) {
+    redirect("/admin/products?error=missing_image");
+  }
+
+  // Delete the database record first so a DB failure never leaves a broken image URL.
+  const { data: deleted, error } = await supabase
+    .from("product_images")
+    .delete()
+    .eq("id", imageId)
+    .eq("product_id", productId)
+    .select("id, storage_path")
+    .maybeSingle();
+
+  if (error) redirect(`/admin/products/${productId}?error=image_delete_failed`);
+  if (!deleted) redirect(`/admin/products/${productId}?error=image_not_found`);
+
+  if (deleted.storage_path) {
+    const { error: storageError } = await supabase.storage
+      .from(env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET)
+      .remove([deleted.storage_path]);
+    if (storageError) {
+      console.error("[admin/deleteProductImage] Storage object cleanup failed", {
+        productId,
+        imageId,
+        storagePath: deleted.storage_path,
+      });
+    }
+  }
+
+  revalidatePath(`/admin/products/${productId}`);
+  revalidatePath("/fragrances");
+  redirect(`/admin/products/${productId}?saved=image_deleted`);
+}
+
+export async function moveProductImageAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const productId = str(formData, "productId");
+  const imageId = str(formData, "imageId");
+  const direction = str(formData, "direction") === "up" ? -1 : 1;
+  if (!productId || !imageId || !isUuid(productId) || !isUuid(imageId)) {
+    redirect("/admin/products?error=missing_image");
+  }
+
+  const { error } = await supabase.rpc("admin_swap_product_image_positions", {
+    p_product_id: productId,
+    p_image_id: imageId,
+    p_direction: direction,
+  });
+
+  if (error) {
+    redirect(`/admin/products/${productId}?error=image_order_failed`);
+  }
+
+  revalidatePath(`/admin/products/${productId}`);
+  revalidatePath("/fragrances");
+  redirect(`/admin/products/${productId}?saved=image_order`);
+}
+
+// ─────────────────────────────────────────────────────────────
+// Categories
+// ─────────────────────────────────────────────────────────────
+export async function createCategoryAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const name = str(formData, "name");
+  const slug = normaliseSlug(str(formData, "slug") || name);
+  if (!name || !isValidSlug(slug)) redirect("/admin/categories?error=invalid_category");
+
+  const { error } = await supabase.from("categories").insert({
+    name,
+    slug,
+    description: str(formData, "description") || null,
+    active: bool(formData, "active"),
+    sort_order: int(formData, "sortOrder", 0),
+  });
+  if (error) {
+    const reason = error.code === "23505" ? "slug_taken" : "create_failed";
+    redirect(`/admin/categories?error=${reason}`);
+  }
+  revalidatePath("/admin/categories");
+  revalidatePath("/fragrances");
+  redirect("/admin/categories?saved=created");
+}
+
+export async function updateCategoryAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const id = str(formData, "id");
+  const name = str(formData, "name");
+  const slug = normaliseSlug(str(formData, "slug") || name);
+  if (!id || !name || !isValidSlug(slug)) {
+    redirect("/admin/categories?error=invalid_category");
+  }
+
+  const { error } = await supabase
+    .from("categories")
+    .update({
+      name,
+      slug,
+      description: str(formData, "description") || null,
+      active: bool(formData, "active"),
+      sort_order: int(formData, "sortOrder", 0),
+    })
+    .eq("id", id);
+  if (error) {
+    const reason = error.code === "23505" ? "slug_taken" : "update_failed";
+    redirect(`/admin/categories?error=${reason}`);
+  }
+  revalidatePath("/admin/categories");
+  revalidatePath("/fragrances");
+  redirect("/admin/categories?saved=updated");
+}
+
+export async function deleteCategoryAction(formData: FormData) {
+  const { supabase } = await requireAdminClient();
+  const id = str(formData, "id");
+  if (!id) redirect("/admin/categories?error=missing_category");
+  const { error } = await supabase.from("categories").delete().eq("id", id);
+  if (error) redirect("/admin/categories?error=delete_failed");
+  revalidatePath("/admin/categories");
+  revalidatePath("/fragrances");
+  redirect("/admin/categories?saved=deleted");
+}
+
+// ─────────────────────────────────────────────────────────────
+// Coupons
+// ─────────────────────────────────────────────────────────────
+export async function saveCouponAction(formData: FormData) {
+  const { supabase, context } = await requireAdminClient();
+  const id = str(formData, "id");
+  const code = normaliseCouponCode(str(formData, "code"));
+  const type = oneOf(str(formData, "discountType"), ["percentage", "fixed"] as const, "percentage");
+  if (!isValidCouponCode(code)) redirect("/admin/coupons?error=invalid_code");
+
+  const discountValue = couponDiscountValue({ type, raw: str(formData, "discountValue") });
+  if (discountValue === null) redirect("/admin/coupons?error=invalid_discount");
+
+  const minimumOrder = rupeesToPaise(str(formData, "minimumOrderRupees"));
+  if (minimumOrder === null) redirect("/admin/coupons?error=invalid_minimum");
+
+  const maxDiscountRaw = str(formData, "maxDiscountRupees");
+  const maxDiscount = maxDiscountRaw === "" ? null : rupeesToPaise(maxDiscountRaw);
+  if (maxDiscount === null && maxDiscountRaw !== "") {
+    redirect("/admin/coupons?error=invalid_max_discount");
+  }
+
+  const startsRaw = str(formData, "startsAt");
+  const startsAt = startsRaw ? parseIstDateTime(startsRaw) : new Date();
+  if (!startsAt) redirect("/admin/coupons?error=invalid_dates");
+
+  const expiresRaw = str(formData, "expiresAt");
+  const expiresAt = expiresRaw ? parseIstDateTime(expiresRaw) : null;
+  if (expiresRaw && !expiresAt) redirect("/admin/coupons?error=invalid_dates");
+  if (expiresAt && expiresAt <= startsAt) {
+    redirect("/admin/coupons?error=invalid_dates");
+  }
+
+  const usageLimitRaw = str(formData, "usageLimit");
+  const usageLimit = usageLimitRaw === "" ? null : Math.max(0, int(formData, "usageLimit"));
+  if (usageLimit !== null && usageLimit <= 0) {
+    redirect("/admin/coupons?error=invalid_usage_limit");
+  }
+  const perCustomer = Math.max(1, int(formData, "perCustomerLimit", 1));
+
+  const requestedProductIds = parseUuidArray(
+    formData.getAll("appliesToProductIds").map((value) => String(value)),
+  );
+  const requestedCategoryIds = parseUuidArray(
+    formData.getAll("appliesToCategoryIds").map((value) => String(value)),
+  );
+
+  let validProductIds: string[] = [];
+  if (requestedProductIds.length > 0) {
+    const { data: foundProducts } = await supabase
+      .from("products")
+      .select("id")
+      .in("id", requestedProductIds);
+    validProductIds = (foundProducts ?? []).map((row) => row.id);
+  }
+
+  let validCategoryIds: string[] = [];
+  if (requestedCategoryIds.length > 0) {
+    const { data: foundCategories } = await supabase
+      .from("categories")
+      .select("id")
+      .in("id", requestedCategoryIds);
+    validCategoryIds = (foundCategories ?? []).map((row) => row.id);
+  }
+
+  const payload = {
+    code,
+    description: str(formData, "description") || null,
+    discount_type: type,
+    discount_value: discountValue,
+    minimum_order_paise: minimumOrder,
+    max_discount_paise: maxDiscount,
+    starts_at: startsAt.toISOString(),
+    expires_at: expiresAt ? expiresAt.toISOString() : null,
+    usage_limit: usageLimit,
+    per_customer_limit: perCustomer,
+    applies_to_product_ids: validProductIds,
+    applies_to_category_ids: validCategoryIds,
+    active: bool(formData, "active"),
+  };
+
+  const { error } = id
+    ? await supabase.from("coupons").update(payload).eq("id", id)
+    : await supabase.from("coupons").insert({ ...payload, created_by: context.user.id });
+
+  if (error) {
+    const reason = error.code === "23505" ? "code_taken" : "save_failed";
+    redirect(`/admin/coupons?error=${reason}`);
+  }
+
+  await audit(supabase, id ? "coupon.updated" : "coupon.created", "coupon", id || code, {
+    code,
+    discount_type: type,
+    discount_value: discountValue,
+    active: payload.active,
+  });
+  revalidatePath("/admin/coupons");
+  redirect(`/admin/coupons?saved=${id ? "updated" : "created"}`);
+}
+
+export async function toggleCouponAction(formData: FormData) {
+  const { supabase } = await requireAdminClient();
+  const id = str(formData, "id");
+  if (!id) redirect("/admin/coupons?error=missing_coupon");
+  const { error } = await supabase
+    .from("coupons")
+    .update({ active: bool(formData, "active") })
+    .eq("id", id);
+  if (error) redirect("/admin/coupons?error=update_failed");
+  revalidatePath("/admin/coupons");
+  redirect("/admin/coupons?saved=updated");
+}
+
+export async function deleteCouponAction(formData: FormData) {
+  const { supabase } = await requireAdminClient();
+  const id = str(formData, "id");
+  if (!id) redirect("/admin/coupons?error=missing_coupon");
+  const { error } = await supabase.from("coupons").delete().eq("id", id);
+  if (error) redirect("/admin/coupons?error=in_use");
+  revalidatePath("/admin/coupons");
+  redirect("/admin/coupons?saved=deleted");
+}
+
+// ─────────────────────────────────────────────────────────────
+// Orders: cancellation + refunds
+// ─────────────────────────────────────────────────────────────
+export async function cancelOrderAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const orderId = str(formData, "orderId");
+  const orderNumber = str(formData, "orderNumber");
+  const reason = str(formData, "reason") || null;
+  if (!orderId) redirect("/admin/orders?error=missing_order");
+
+  const { error } = await supabase.rpc("admin_cancel_order", {
+    p_order_id: orderId,
+    p_reason: reason,
+  });
+  if (error) {
+    const reasonCode = error.message.includes("ORDER_ALREADY_PAID")
+      ? "paid_order_not_cancellable"
+      : "order_cancel_failed";
+    redirect(`/admin/orders/${orderNumber}?error=${reasonCode}`);
+  }
+
+  const { data: cancelledOrder } = await supabase
+    .from("orders")
+    .select("order_number, customer_name, email")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (cancelledOrder?.email) {
+    await sendTransactionalEmail({
+      to: cancelledOrder.email,
+      subject: `Order cancelled — ${cancelledOrder.order_number}`,
+      heading: "Your order has been cancelled.",
+      paragraphs: [
+        `Hello ${cancelledOrder.customer_name}, order ${cancelledOrder.order_number} has been cancelled. No payment was captured for this order.`,
+        "If you have any questions, reply to this email and our team will help.",
+      ],
+      reference: cancelledOrder.order_number,
+      ctaLabel: "Contact support",
+      ctaHref: absoluteUrl("/contact"),
+    }).catch((emailError) => {
+      console.error("[admin/cancel] Cancellation email failed", {
+        message: emailError instanceof Error ? emailError.message : "unknown",
+      });
+    });
+  }
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderNumber}`);
+  revalidatePath("/account/orders");
+  redirect(`/admin/orders/${orderNumber}?saved=cancelled`);
+}
+
+export async function refundOrderAction(formData: FormData) {
+  const { supabase } = await requireAdminClient();
+  const orderId = str(formData, "orderId");
+  const orderNumber = str(formData, "orderNumber");
+  const paymentId = str(formData, "paymentId");
+  const idempotencyKey = str(formData, "idempotencyKey") || undefined;
+  if (!orderId || !paymentId) redirect("/admin/orders?error=missing_payment");
+  if (!razorpayConfigured) {
+    redirect(`/admin/orders/${orderNumber}?error=razorpay_not_configured`);
+  }
+
+  const amount = rupeesToPaise(str(formData, "amountRupees"));
+  if (amount === null || amount <= 0) {
+    redirect(`/admin/orders/${orderNumber}?error=invalid_refund_amount`);
+  }
+  const reason = str(formData, "reason");
+  if (!reason) redirect(`/admin/orders/${orderNumber}?error=refund_reason_required`);
+
+  const result = await executeAdminRefund({
+    supabase,
+    orderId,
+    paymentId,
+    amountPaise: amount,
+    reason,
+    idempotencyKey,
+  });
+
+  if (!result.ok) {
+    const code = result.errorCode ?? "refund_failed";
+    if (result.operationState === "outcome_unknown") {
+      redirect(
+        `/admin/orders/${orderNumber}?error=refund_outcome_unknown${result.providerRefundId ? `&refund=${encodeURIComponent(result.providerRefundId)}` : ""}`,
+      );
+    }
+    if (result.operationState === "reconciliation_required") {
+      redirect(
+        `/admin/orders/${orderNumber}?error=refund_reconciliation_required${result.providerRefundId ? `&refund=${encodeURIComponent(result.providerRefundId)}` : ""}`,
+      );
+    }
+    if (code.includes("REFUND_IN_PROGRESS")) {
+      redirect(`/admin/orders/${orderNumber}?error=refund_in_progress`);
+    }
+    if (code.includes("REFUND_EXCEEDS_PAYMENT")) {
+      redirect(`/admin/orders/${orderNumber}?error=refund_exceeds_payment`);
+    }
+    if (code.includes("ORDER_RECONCILIATION_REQUIRED")) {
+      redirect(`/admin/orders/${orderNumber}?error=reconciliation_pending`);
+    }
+    if (code.includes("PAYMENT_NOT_REFUNDABLE") || code.includes("PAYMENT_NOT_CAPTURED")) {
+      redirect(`/admin/orders/${orderNumber}?error=payment_not_refundable`);
+    }
+    redirect(`/admin/orders/${orderNumber}?error=refund_provider_failed`);
+  }
+
+  const refundStatus = result.operationState === "processed" ? "processed" : "processing";
+
+  const { data: refundedOrder } = await supabase
+    .from("orders")
+    .select("customer_name, email")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (refundedOrder?.email) {
+    await sendTransactionalEmail({
+      to: refundedOrder.email,
+      subject: `Refund ${refundStatus === "processed" ? "confirmed" : "initiated"} — ${orderNumber}`,
+      heading:
+        refundStatus === "processed" ? "Your refund is confirmed." : "Your refund has been initiated.",
+      paragraphs: [
+        `Hello ${refundedOrder.customer_name}, we have ${refundStatus === "processed" ? "processed" : "initiated"} a refund of ${formatINR(amount)} for order ${orderNumber}.`,
+        "The amount will return to your original payment method once your bank or card issuer completes processing.",
+      ],
+      reference: orderNumber,
+      ctaLabel: "Contact support",
+      ctaHref: absoluteUrl("/contact"),
+    }).catch((emailError) => {
+      console.error("[admin/refund] Refund email failed", {
+        message: emailError instanceof Error ? emailError.message : "unknown",
+      });
+    });
+  }
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderNumber}`);
+  revalidatePath("/account/orders");
+  redirect(
+    `/admin/orders/${orderNumber}?saved=${refundStatus === "processed" ? "refund" : "refund_processing"}`,
+  );
+}
+
+export async function processDeletionRequestAction(formData: FormData) {
+  const { supabase } = await requireAdminClient();
+  const requestId = str(formData, "requestId");
+  const status = oneOf(str(formData, "status"), ["in_review", "completed", "rejected"] as const, "in_review");
+  const adminNotes = str(formData, "adminNotes") || null;
+  const anonymize = bool(formData, "anonymize");
+
+  if (!requestId) redirect("/admin/customers?error=missing_request");
+
+  const { error } = await supabase.rpc("admin_process_deletion_request", {
+    p_request_id: requestId,
+    p_status: status,
+    p_admin_notes: adminNotes,
+    p_anonymize: anonymize,
+  });
+
+  if (error) redirect("/admin/customers?error=deletion_update_failed");
+  revalidatePath("/admin/customers");
+  redirect("/admin/customers?saved=deletion_updated");
+}
+
+// ─────────────────────────────────────────────────────────────
+// Customer roles
+// ─────────────────────────────────────────────────────────────
+export async function updateCustomerRoleAction(formData: FormData) {
+  const { supabase, context } = await requireAdminClient();
+  const userId = str(formData, "userId");
+  const roleRaw = str(formData, "role");
+  const modeRaw = str(formData, "mode");
+  if (!userId || !isUuid(userId)) redirect("/admin/customers?error=missing_customer");
+  if (roleRaw !== "staff" && roleRaw !== "admin") {
+    redirect("/admin/customers?error=invalid_role");
+  }
+  if (modeRaw !== "grant" && modeRaw !== "revoke") {
+    redirect("/admin/customers?error=invalid_role");
+  }
+  const role = roleRaw as "staff" | "admin";
+  const mode = modeRaw as "grant" | "revoke";
+  if (userId === context.user.id) redirect("/admin/customers?error=self_role");
+
+  if (mode === "revoke" && role === "admin") {
+    const { count } = await supabase
+      .from("user_roles")
+      .select("user_id", { count: "exact", head: true })
+      .eq("role", "admin");
+    if ((count ?? 0) <= 1) redirect("/admin/customers?error=last_admin");
+  }
+
+  const { error } =
+    mode === "revoke"
+      ? await supabase.from("user_roles").delete().eq("user_id", userId).eq("role", role)
+      : await supabase
+          .from("user_roles")
+          .upsert(
+            { user_id: userId, role, granted_by: context.user.id },
+            { onConflict: "user_id,role" },
+          );
+
+  if (error) redirect("/admin/customers?error=role_update_failed");
+
+  await audit(supabase, `role.${mode}`, "user", userId, { role });
+  revalidatePath("/admin/customers");
+  redirect(`/admin/customers?saved=${mode === "grant" ? "role_granted" : "role_revoked"}`);
+}

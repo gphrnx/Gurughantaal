@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  app-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --audit-level=high || true
+      - run: npm run build
+      - name: Install Playwright & run Chromium E2E
+        run: |
+          npx playwright install --with-deps chromium
+          npx next start -p 3100 &
+          SERVER_PID=$!
+          sleep 3
+          PLAYWRIGHT_BASE_URL=http://127.0.0.1:3100 npx playwright test --project=chromium
+          kill $SERVER_PID || true
+
+  database-migrations-and-concurrency:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: vasudhaiva_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Apply migrations and run SQL tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d vasudhaiva_ci -v ON_ERROR_STOP=1 -f supabase/tests/harness_stub.sql
+          for f in supabase/migrations/*.sql; do
+            psql -h 127.0.0.1 -U postgres -d vasudhaiva_ci -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+          psql -h 127.0.0.1 -U postgres -d vasudhaiva_ci -v ON_ERROR_STOP=1 -q -f supabase/seed/seed.sql
+          for t in \
+            supabase/tests/admin_operations_test.sql \
+            supabase/tests/phase1_integrity_test.sql \
+            supabase/tests/phase2_commerce_test.sql \
+            supabase/tests/phase3_financial_test.sql \
+            supabase/tests/phase4_payment_test.sql \
+            supabase/tests/phase5_refunds_orders_test.sql \
+            supabase/tests/phase6_security_test.sql; do
+            psql -h 127.0.0.1 -U postgres -d vasudhaiva_ci -v ON_ERROR_STOP=1 -q -f "$t"
+          done

@@ -1,0 +1,286 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowRight,
+  Loader2,
+  Minus,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Tag,
+  Trash2,
+  Truck,
+} from "lucide-react";
+import { useHydrated } from "@/hooks/use-hydrated";
+import type { CartQuote } from "@/lib/types";
+import { formatINR } from "@/lib/utils";
+import { useCartStore } from "@/store/cart-store";
+
+export function CartView() {
+  const hydrated = useHydrated();
+  const items = useCartStore((state) => state.items);
+  const setQuantity = useCartStore((state) => state.setQuantity);
+  const removeItem = useCartStore((state) => state.removeItem);
+  const clear = useCartStore((state) => state.clear);
+  const [coupon, setCoupon] = useState("");
+  const [quote, setQuote] = useState<CartQuote | null>(null);
+  const [quoteError, setQuoteError] = useState("");
+  const [quoting, setQuoting] = useState(false);
+
+  const localSubtotal = useMemo(
+    () => items.reduce((sum, item) => sum + item.unitPricePaise * item.quantity, 0),
+    [items],
+  );
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
+
+  const signature = items.map((item) => `${item.variantId}:${item.quantity}`).join("|");
+
+  useEffect(() => {
+    if (!hydrated || items.length === 0) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setQuoting(true);
+      try {
+        const response = await fetch("/api/cart/quote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: items.map((item) => ({
+              variantId: item.variantId,
+              quantity: item.quantity,
+            })),
+            couponCode: coupon.trim() || null,
+          }),
+        });
+        const data = (await response.json()) as { quote?: CartQuote; message?: string };
+        if (cancelled) return;
+        if (!response.ok || !data.quote) {
+          setQuote(null);
+          setQuoteError(data.message || "We could not price your cart.");
+          return;
+        }
+        setQuote(data.quote);
+        setQuoteError("");
+      } catch {
+        if (!cancelled) {
+          setQuote(null);
+          setQuoteError("We could not reach the pricing service. Please try again.");
+        }
+      } finally {
+        if (!cancelled) setQuoting(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, hydrated, coupon]);
+
+  if (!hydrated) {
+    return (
+      <div className="container-page py-16">
+        <div className="h-64 animate-pulse rounded-2xl border border-[#c99a42]/25 bg-[#f3e4c7]" />
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="container-page py-14 sm:py-20">
+        <div className="mx-auto max-w-xl rounded-2xl border border-[#c99a42]/35 bg-[#fff9ec] px-6 py-14 text-center shadow-[0_20px_55px_rgba(3,14,27,0.08)]">
+          <span className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-[#c99a42]/35 text-[#9b7a3f]">
+            <ShoppingBag size={30} strokeWidth={1.2} />
+          </span>
+          <h1 className="mt-5 font-display text-4xl text-[#061322]">Your cart is waiting</h1>
+          <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#5c5548]">
+            Explore the Vasudhaiva collection and find a fragrance for your everyday rituals.
+          </p>
+          <Link href="/fragrances" className="btn-gold mt-6">
+            Explore Our Fragrances <ArrowRight size={15} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const totals = quote ?? {
+    subtotalPaise: localSubtotal,
+    discountPaise: 0,
+    taxPaise: 0,
+    shippingPaise: 0,
+    totalPaise: localSubtotal,
+    freeShippingThresholdPaise: 0,
+  };
+
+  return (
+    <div className="container-page py-8 sm:py-12">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow text-[#8b631f]">Your selection</p>
+          <h1 className="mt-1 font-display text-[clamp(2.6rem,5vw,4rem)] leading-none text-[#061322]">
+            Shopping Cart
+          </h1>
+          <p className="mt-2 text-sm text-[#6c6253]">
+            {count} item{count === 1 ? "" : "s"} in your cart
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={clear}
+          className="text-xs font-semibold text-[#8b322b] underline-offset-4 hover:underline"
+        >
+          Clear cart
+        </button>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1.45fr_0.55fr]">
+        <div className="space-y-3">
+          {items.map((item) => (
+            <article
+              key={item.variantId}
+              className="flex gap-4 rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-3 sm:p-4"
+            >
+              <Link
+                href={`/products/${item.productSlug}`}
+                className="relative h-[104px] w-[88px] shrink-0 overflow-hidden rounded-lg border border-[#c99a42]/30 bg-[#f1dfbd]"
+              >
+                <Image src={item.image} alt={item.productName} fill sizes="88px" className="object-cover" />
+              </Link>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-hindi text-sm text-[#7a571e]">{item.hindiName}</p>
+                    <Link
+                      href={`/products/${item.productSlug}`}
+                      className="block truncate font-display text-xl font-semibold leading-tight text-[#061322] hover:text-[#8b631f]"
+                    >
+                      {item.productName}
+                    </Link>
+                    <p className="mt-0.5 text-[0.68rem] uppercase tracking-wider text-[#7b745f]">
+                      {item.variantLabel} · {item.productType}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeItem(item.variantId)}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#7b745f] hover:bg-[#a33a32]/8 hover:text-[#a33a32]"
+                    aria-label={`Remove ${item.productName} from cart`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+                  <div className="flex items-center rounded-full border border-[#b98b43]/45">
+                    <button
+                      type="button"
+                      onClick={() => setQuantity(item.variantId, item.quantity - 1)}
+                      className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#c99a42]/10"
+                      aria-label={`Decrease quantity of ${item.productName}`}
+                    >
+                      <Minus size={13} />
+                    </button>
+                    <span className="min-w-7 text-center text-xs font-semibold" aria-live="polite">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuantity(item.variantId, item.quantity + 1)}
+                      disabled={item.quantity >= item.maxQuantity}
+                      className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#c99a42]/10 disabled:cursor-not-allowed disabled:opacity-35"
+                      aria-label={`Increase quantity of ${item.productName}`}
+                    >
+                      <Plus size={13} />
+                    </button>
+                  </div>
+                  <p className="text-sm font-semibold text-[#061322]">
+                    {formatINR(item.unitPricePaise * item.quantity)}
+                  </p>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <aside className="h-fit rounded-xl border border-[#c99a42]/35 bg-[#f7ecd5] p-5 lg:sticky lg:top-[120px]">
+          <h2 className="font-display text-2xl text-[#061322]">Order summary</h2>
+
+          <label htmlFor="coupon" className="mt-4 block text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-[#5c5548]">
+            Coupon code
+          </label>
+          <div className="mt-1.5 flex gap-2">
+            <div className="relative flex-1">
+              <Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8b631f]" />
+              <input
+                id="coupon"
+                value={coupon}
+                onChange={(event) => setCoupon(event.target.value.toUpperCase())}
+                placeholder="Enter code"
+                className="field !min-h-[42px] !rounded-lg !bg-white/70 !pl-9 text-sm"
+              />
+            </div>
+          </div>
+          {quoting && (
+            <p className="mt-2 flex items-center gap-1.5 text-[0.68rem] text-[#766b59]">
+              <Loader2 size={12} className="animate-spin" /> Updating totals…
+            </p>
+          )}
+          {quoteError && (
+            <p className="mt-2 rounded-lg bg-[#a33a32]/8 px-3 py-2 text-[0.7rem] leading-5 text-[#8f322b]" role="alert">
+              {quoteError}
+            </p>
+          )}
+
+          <dl className="mt-4 space-y-2 border-t border-[#b98b43]/25 pt-4 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#5c5548]">Subtotal</dt>
+              <dd className="font-medium text-[#061322]">{formatINR(totals.subtotalPaise)}</dd>
+            </div>
+            {totals.discountPaise > 0 && (
+              <div className="flex justify-between gap-3 text-[#2f6b4f]">
+                <dt>Coupon discount</dt>
+                <dd className="font-medium">−{formatINR(totals.discountPaise)}</dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#5c5548]">Shipping</dt>
+              <dd className="font-medium text-[#061322]">
+                {quote ? (totals.shippingPaise === 0 ? "Free" : formatINR(totals.shippingPaise)) : "At checkout"}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#5c5548]">Tax (included)</dt>
+              <dd className="font-medium text-[#061322]">
+                {quote ? formatINR(totals.taxPaise) : "At checkout"}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 border-t border-[#b98b43]/25 pt-3">
+              <dt className="font-semibold text-[#061322]">Total</dt>
+              <dd className="font-display text-2xl font-semibold text-[#061322]">
+                {formatINR(totals.totalPaise)}
+              </dd>
+            </div>
+          </dl>
+
+          <Link href="/checkout" className="btn-gold mt-4 w-full">
+            Proceed to Checkout <ArrowRight size={15} />
+          </Link>
+
+          <div className="mt-4 space-y-2 text-[0.68rem] leading-4 text-[#766b59]">
+            <p className="flex items-start gap-2">
+              <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
+              Totals are recalculated securely on the server before payment.
+            </p>
+            <p className="flex items-start gap-2">
+              <Truck size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
+              Shipping charges and delivery eligibility are confirmed at checkout.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
