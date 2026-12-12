@@ -13,6 +13,8 @@ import { CornerOrnaments, LotusMark, OrnamentDivider } from "@/components/brand/
 import { FragranceCard, ProductCard } from "@/components/catalogue/fragrance-card";
 import { Reveal } from "@/components/ui/reveal";
 import { getFragranceCatalogue } from "@/lib/catalogue";
+import { business } from "@/lib/env";
+import { absoluteUrl } from "@/lib/utils";
 
 export const metadata = {
   title: "Agarbatti & Dhupbatti",
@@ -74,8 +76,25 @@ export default async function HomePage() {
     .filter((product) => product.featured && product.variants.length > 0)
     .slice(0, 4);
 
+  const sameAs = Object.values(business.social).filter((url): url is string => Boolean(url));
+  const orgJsonLd: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: business.name,
+    url: absoluteUrl("/"),
+    logo: absoluteUrl("/assets/brand/vasudhaiva-logo.png"),
+    ...(business.phone ? { telephone: business.phone } : {}),
+    ...(business.email ? { email: business.email } : {}),
+    ...(business.address ? { address: business.address } : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
+  };
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+      />
       <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/40">
         <CornerOrnaments />
         <div className="smoke left-[45%] top-16 hidden lg:block" aria-hidden="true" />

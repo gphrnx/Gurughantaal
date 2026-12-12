@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { env, supabaseConfigured } from "@/lib/env";
+import { processPendingLowStockAlerts } from "@/lib/notifications/inventory-alerts";
 import { safeEqualStrings } from "@/lib/security";
 import { createAdminClient } from "@/lib/supabase/public";
 
@@ -23,6 +24,11 @@ async function release() {
     console.error("[cron] Reservation release failed", { code: error.code });
     return NextResponse.json({ ok: false, message: "Release failed." }, { status: 500 });
   }
+  await processPendingLowStockAlerts().catch((err) => {
+    console.error("[cron] Low-stock alert dispatch failed", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
+  });
   return NextResponse.json({ ok: true, released: Number(data ?? 0) });
 }
 

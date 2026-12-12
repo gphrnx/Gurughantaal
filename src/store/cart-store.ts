@@ -55,15 +55,18 @@ export const useCartStore = create<CartStore>()(
         }
         const existing = get().items.find((item) => item.variantId === incoming.variantId);
         if (existing) {
-          const nextQuantity = Math.min(existing.maxQuantity, existing.quantity + quantity);
-          if (nextQuantity === existing.quantity) {
-            return { ok: false, message: "You already have the available quantity in your cart." };
-          }
+          const nextMax = Math.max(0, incoming.maxQuantity);
+          const nextQuantity = Math.min(nextMax, existing.quantity + quantity);
           set({
             items: get().items.map((item) =>
-              item.variantId === incoming.variantId ? { ...item, quantity: nextQuantity } : item,
+              item.variantId === incoming.variantId
+                ? { ...item, maxQuantity: nextMax, quantity: nextQuantity }
+                : item,
             ),
           });
+          if (nextQuantity <= existing.quantity) {
+            return { ok: false, message: "You already have the available quantity in your cart." };
+          }
           return { ok: true, message: "Quantity updated in your cart." };
         }
         set({

@@ -12,6 +12,8 @@ vi.mock("@/lib/env", () => ({
     CRON_SECRET: "cron_secret_1234567890",
   },
   supabaseConfigured: true,
+  emailConfigured: false,
+  business: { name: "Vasudhaiva" },
 }));
 
 vi.mock("@/lib/rate-limit", () => ({

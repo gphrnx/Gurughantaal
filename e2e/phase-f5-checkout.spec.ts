@@ -169,7 +169,7 @@ test.describe("Phase F5 — Complete Checkout Live Verification", () => {
       await page.locator('input[type="email"]').fill(tempEmail);
       await page.locator('input[type="password"]').fill(tempPassword);
       await page.getByRole("button", { name: /Sign in/i }).click();
-      await expect(page).toHaveURL(/\/fragrances/, { timeout: 15_000 });
+      await page.waitForURL((url) => url.pathname === "/fragrances", { timeout: 15_000 });
 
       // Add Kasturi Sample 100g Pack and go to /checkout
       await page.goto("/products/kasturi");

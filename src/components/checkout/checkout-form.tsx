@@ -734,10 +734,14 @@ export function CheckoutForm({
                 ,{" "}
                 <Link href="/policies/shipping" target="_blank" className="link-gold">
                   shipping policy
-                </Link>{" "}
-                and{" "}
+                </Link>
+                ,{" "}
                 <Link href="/policies/returns" target="_blank" className="link-gold">
                   return &amp; refund policy
+                </Link>{" "}
+                and{" "}
+                <Link href="/policies/cancellation" target="_blank" className="link-gold">
+                  cancellation policy
                 </Link>
                 .
               </span>

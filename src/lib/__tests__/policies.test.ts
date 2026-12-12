@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { getPolicy, policies } from "@/lib/policies";
 
 describe("store policies", () => {
-  it("publishes the four required policy pages", () => {
+  it("publishes the five required policy pages", () => {
     expect(policies.map((policy) => policy.slug).sort()).toEqual([
+      "cancellation",
       "privacy",
       "returns",
       "shipping",

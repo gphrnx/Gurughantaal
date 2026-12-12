@@ -6,9 +6,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  Ban,
   CheckCircle2,
   Clock3,
   CreditCard,
+  ExternalLink,
+  FileText,
   Loader2,
   MapPin,
   Package,
@@ -36,20 +39,42 @@ type OrderView = {
   couponCode: string | null;
   customerNote: string | null;
   reservationExpiresAt: string | null;
+  cancellationRequestedAt: string | null;
+  cancellationReason: string | null;
+  cancellationRequestStatus: "requested" | "approved" | "rejected" | null;
+  cancellationReviewedAt: string | null;
+  invoice: {
+    invoiceNumber: string;
+    issuedAt: string;
+  } | null;
   items: Array<{
     id: string;
     productName: string;
     hindiName: string;
+    sku?: string;
     variantLabel: string;
     productType: string;
     imageUrl: string | null;
     quantity: number;
     unitPricePaise: number;
+    mrpPaise?: number;
     lineTotalPaise: number;
   }>;
   address: {
     fullName: string;
     phone: string;
+    line1: string;
+    line2: string | null;
+    landmark: string | null;
+    city: string;
+    state: string;
+    postalCode: string;
+    country: string;
+  } | null;
+  billingAddress: {
+    fullName: string;
+    phone: string;
+    email: string;
     line1: string;
     line2: string | null;
     landmark: string | null;
@@ -68,6 +93,15 @@ type OrderView = {
     shippedAt: string | null;
     deliveredAt: string | null;
   } | null;
+  refunds?: Array<{
+    id: string;
+    amountPaise: number;
+    status: string;
+    reason: string;
+    providerRefundId: string | null;
+    processedAt: string | null;
+    createdAt: string;
+  }>;
   history: Array<{
     id: string;
     to_payment_status: string | null;
@@ -119,7 +153,13 @@ export function OrderView({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [payError, setPayError] = useState("");
+  const [payInfo, setPayInfo] = useState("");
   const [paying, setPaying] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+  const [cancelSuccess, setCancelSuccess] = useState("");
 
   useEffect(() => {
     if (!token) {
@@ -161,10 +201,50 @@ export function OrderView({
     void loadOrder();
   }, [loadOrder]);
 
+  async function submitCancellation(event: React.FormEvent) {
+    event.preventDefault();
+    if (!order) return;
+    setCancelling(true);
+    setCancelError("");
+    setCancelSuccess("");
+    try {
+      const response = await fetch(`/api/orders/${encodeURIComponent(order.orderNumber)}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: token || undefined,
+          reason: cancelReason.trim() || undefined,
+        }),
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        action?: "cancelled" | "requested";
+        message?: string;
+      };
+      if (!response.ok || !data.ok) {
+        setCancelError(data.message || "We could not submit your cancellation request.");
+        return;
+      }
+      setCancelSuccess(
+        data.action === "cancelled"
+          ? "Your unpaid order has been cancelled and any reserved stock has been released."
+          : "Your cancellation request has been submitted for review.",
+      );
+      setCancelOpen(false);
+      setCancelReason("");
+      await loadOrder();
+    } catch {
+      setCancelError("Network error. Please try again.");
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   async function payNow() {
     if (!order) return;
     setPaying(true);
     setPayError("");
+    setPayInfo("");
     try {
       const response = await fetch("/api/payments/razorpay/order", {
         method: "POST",
@@ -223,6 +303,14 @@ export function OrderView({
             }),
           });
           const verifyData = (await verify.json()) as { message?: string; status?: string };
+          if (verifyData.status === "pending_verification") {
+            setPayInfo(
+              verifyData.message ||
+                "Your payment has been authorized and is awaiting confirmation. Please do not pay again.",
+            );
+            await loadOrder();
+            return;
+          }
           if (!verify.ok || verifyData.status !== "paid") {
             setPayError(verifyData.message || "Payment could not be verified. Please contact support.");
             return;
@@ -281,12 +369,27 @@ export function OrderView({
     return 0;
   })();
 
+  const reservationExpired =
+    order.paymentStatus === "pending" &&
+    order.fulfilmentStatus !== "cancelled" &&
+    // eslint-disable-next-line react-hooks/purity
+    Boolean(order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() <= Date.now());
+
   const canPay =
     paymentsEnabled &&
     order.paymentStatus === "pending" &&
     order.fulfilmentStatus !== "cancelled" &&
     // eslint-disable-next-line react-hooks/purity
     Boolean(order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() > Date.now());
+
+  const canCancelDirectly =
+    order.paymentStatus === "pending" && order.fulfilmentStatus !== "cancelled";
+  const canRequestCancellation =
+    ["paid", "partially_refunded"].includes(order.paymentStatus) &&
+    ["pending_confirmation", "confirmed", "processing", "packed"].includes(order.fulfilmentStatus) &&
+    order.cancellationRequestStatus !== "requested";
+  const invoiceBaseUrl = `/api/orders/${encodeURIComponent(order.orderNumber)}/invoice${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+  const invoiceInlineUrl = `${invoiceBaseUrl}${token ? "&" : "?"}inline=1`;
 
   return (
     <div className="container-page py-8 sm:py-12">
@@ -321,29 +424,90 @@ export function OrderView({
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2f6b4f]/25 bg-[#2f6b4f]/7 p-4 text-sm leading-6 text-[#285b43]">
           <div className="flex items-start gap-3">
             <CheckCircle2 size={20} className="mt-0.5 shrink-0" />
-            <p>
-              Payment received. A confirmation has been recorded against this order. Dispatch
-              details will appear here when your order ships.
-            </p>
+            <div>
+              <p>
+                Payment received. A confirmation has been recorded against this order. Dispatch
+                details will appear here when your order ships.
+              </p>
+              {order.invoice && (
+                <p className="mt-1 text-xs font-semibold">
+                  Receipt #{order.invoice.invoiceNumber} · Issued {formatDate(order.invoice.issuedAt)}
+                </p>
+              )}
+            </div>
           </div>
-          <a
-            href={`/api/orders/${encodeURIComponent(order.orderNumber)}/invoice${token ? `?token=${encodeURIComponent(token)}` : ""}`}
-            className="btn-outline-dark !min-h-9 !px-3.5 !py-1.5 !text-xs"
-          >
-            Download receipt (PDF)
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={invoiceInlineUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-outline-dark !min-h-9 !px-3.5 !py-1.5 !text-xs"
+            >
+              <FileText size={14} /> View receipt
+            </a>
+            <a
+              href={invoiceBaseUrl}
+              className="btn-outline-dark !min-h-9 !px-3.5 !py-1.5 !text-xs"
+            >
+              Download PDF
+            </a>
+          </div>
         </div>
       )}
 
       {(order.paymentStatus === "partially_refunded" || order.paymentStatus === "refunded") && (
-        <div className="mt-5 flex justify-end">
-          <a
-            href={`/api/orders/${encodeURIComponent(order.orderNumber)}/invoice${token ? `?token=${encodeURIComponent(token)}` : ""}`}
-            className="btn-outline-dark !min-h-9 !px-3.5 !py-1.5 !text-xs"
-          >
-            Download receipt (PDF)
-          </a>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4">
+          <div className="text-xs text-[#5c5548]">
+            {order.invoice ? (
+              <span>
+                Receipt <strong>#{order.invoice.invoiceNumber}</strong> · Issued{" "}
+                {formatDate(order.invoice.issuedAt)}
+              </span>
+            ) : (
+              <span>Order receipt available for download.</span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={invoiceInlineUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-outline-dark !min-h-9 !px-3.5 !py-1.5 !text-xs"
+            >
+              <FileText size={14} /> View receipt
+            </a>
+            <a
+              href={invoiceBaseUrl}
+              className="btn-outline-dark !min-h-9 !px-3.5 !py-1.5 !text-xs"
+            >
+              Download PDF
+            </a>
+          </div>
         </div>
+      )}
+
+      {order.refunds && order.refunds.length > 0 && (
+        <section className="mt-5 rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4" aria-label="Refund status">
+          <h2 className="font-display text-xl text-[#061322]">Refunds</h2>
+          <ul className="mt-2 divide-y divide-[#b98b43]/15">
+            {order.refunds.map((refund) => (
+              <li key={refund.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-[#5c5548]">
+                <div>
+                  <p className="font-semibold text-[#061322]">
+                    {formatINR(refund.amountPaise)} · {refund.status.replaceAll("_", " ")}
+                  </p>
+                  <p className="text-[0.7rem] text-[#7b745f]">
+                    {refund.reason}
+                    {refund.providerRefundId ? ` · Ref: ${refund.providerRefundId}` : ""}
+                  </p>
+                </div>
+                <span className="text-[0.7rem] text-[#7b745f]">
+                  {formatDate(refund.processedAt || refund.createdAt, true)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {canPay && (
@@ -353,6 +517,11 @@ export function OrderView({
             Your payment is still pending. Stock is held until{" "}
             {order.reservationExpiresAt ? formatDate(order.reservationExpiresAt, true) : "the payment window closes"}.
           </p>
+          {payInfo && (
+            <p className="mt-2 rounded-lg border border-[#b98b43]/35 bg-[#fff9ec] px-3 py-2 text-xs leading-5 text-[#6b4d16]" role="status">
+              {payInfo}
+            </p>
+          )}
           {payError && <p className="mt-2 text-xs leading-5 text-[#8f322b]" role="alert">{payError}</p>}
           <button type="button" onClick={payNow} disabled={paying} className="btn-gold mt-3">
             {paying ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />}
@@ -361,7 +530,57 @@ export function OrderView({
         </div>
       )}
 
-      {order.paymentStatus === "failed" && (
+      {reservationExpired && (
+        <div className="mt-5 rounded-xl border border-[#a33a32]/25 bg-[#a33a32]/7 p-4 text-sm leading-6 text-[#8f322b]" role="status">
+          <p className="font-semibold">Payment window expired</p>
+          <p className="mt-1 text-xs">
+            The stock reservation window for this order closed before payment was completed. Please
+            place a fresh order if you still wish to purchase these items.
+          </p>
+        </div>
+      )}
+
+      {order.fulfilmentStatus === "cancelled" && (
+        <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#a33a32]/25 bg-[#a33a32]/7 p-4 text-sm leading-6 text-[#8f322b]">
+          <Ban size={20} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold">
+              Order cancelled{order.cancelledAt ? ` on ${formatDate(order.cancelledAt, true)}` : ""}
+            </p>
+            <p className="mt-0.5 text-xs">
+              {order.paymentStatus === "refunded"
+                ? "Your payment has been refunded."
+                : order.paymentStatus === "failed"
+                  ? "No payment was captured for this order, and any reserved stock was released."
+                  : "Fulfilment for this order has been closed."}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {order.cancellationRequestStatus === "requested" && order.fulfilmentStatus !== "cancelled" && (
+        <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#b98b43]/40 bg-[#fff3d6] p-4 text-sm leading-6 text-[#6b4d16]" role="status">
+          <Clock3 size={20} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold">
+              Cancellation requested
+              {order.cancellationRequestedAt ? ` on ${formatDate(order.cancellationRequestedAt, true)}` : ""}
+            </p>
+            <p className="mt-0.5 text-xs">
+              Our team is reviewing your request before dispatch.
+              {order.cancellationReason ? ` Reason: ${order.cancellationReason}` : ""}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {cancelSuccess && (
+        <p className="mt-4 rounded-xl border border-[#2f6b4f]/25 bg-[#2f6b4f]/8 px-4 py-3 text-xs text-[#285b43]" role="status">
+          {cancelSuccess}
+        </p>
+      )}
+
+      {order.paymentStatus === "failed" && order.fulfilmentStatus !== "cancelled" && (
         <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#a33a32]/25 bg-[#a33a32]/7 p-4 text-sm leading-6 text-[#8f322b]">
           <AlertTriangle size={20} className="mt-0.5 shrink-0" />
           <p>
@@ -403,13 +622,54 @@ export function OrderView({
                     <Truck size={15} className="text-[#8b631f]" />
                     {order.shipment.courierName || "Courier"} · {order.shipment.trackingNumber}
                   </p>
+                  {(order.shipment.estimatedDeliveryFrom || order.shipment.estimatedDeliveryTo) && (
+                    <p className="mt-1 text-[0.7rem] text-[#6b5f4c]">
+                      Estimated delivery:{" "}
+                      {order.shipment.estimatedDeliveryFrom ? formatDate(order.shipment.estimatedDeliveryFrom) : "—"}
+                      {order.shipment.estimatedDeliveryTo ? ` – ${formatDate(order.shipment.estimatedDeliveryTo)}` : ""}
+                    </p>
+                  )}
+                  {order.shipment.shippedAt && (
+                    <p className="mt-0.5 text-[0.7rem] text-[#6b5f4c]">
+                      Shipped {formatDate(order.shipment.shippedAt, true)}
+                    </p>
+                  )}
+                  {order.shipment.deliveredAt && (
+                    <p className="mt-0.5 text-[0.7rem] font-medium text-[#285b43]">
+                      Delivered {formatDate(order.shipment.deliveredAt, true)}
+                    </p>
+                  )}
                   {order.shipment.trackingUrl && (
-                    <a href={order.shipment.trackingUrl} target="_blank" rel="noreferrer" className="link-gold mt-1 inline-block">
-                      Track shipment
+                    <a href={order.shipment.trackingUrl} target="_blank" rel="noreferrer" className="link-gold mt-1 inline-flex items-center gap-1">
+                      Track shipment <ExternalLink size={12} />
                     </a>
                   )}
                 </div>
               )}
+              <div className="mt-4 border-t border-[#b98b43]/20 pt-3">
+                <p className="text-[0.68rem] font-semibold uppercase tracking-wider text-[#7b745f]">
+                  Timeline
+                </p>
+                <ol className="mt-2 space-y-1.5">
+                  <li className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c5548]">
+                    <span className="font-medium text-[#061322]">Order placed</span>
+                    <span className="text-[0.7rem] text-[#7b745f]">{formatDate(order.placedAt, true)}</span>
+                  </li>
+                  {order.history.map((entry) => (
+                    <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c5548]">
+                      <span className="font-medium text-[#061322]">
+                        {entry.to_fulfilment_status
+                          ? fulfilmentLabels[entry.to_fulfilment_status as FulfilmentStatus] ||
+                            entry.to_fulfilment_status.replaceAll("_", " ")
+                          : entry.to_payment_status
+                            ? paymentLabels[entry.to_payment_status as PaymentStatus] || entry.to_payment_status
+                            : "Status updated"}
+                      </span>
+                      <span className="text-[0.7rem] text-[#7b745f]">{formatDate(entry.created_at, true)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
             </section>
           )}
 
@@ -433,29 +693,58 @@ export function OrderView({
                       {item.variantLabel} · {item.productType} · Qty {item.quantity}
                     </p>
                   </div>
-                  <p className="shrink-0 text-sm font-semibold text-[#061322]">{formatINR(item.lineTotalPaise)}</p>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-semibold text-[#061322]">{formatINR(item.lineTotalPaise)}</p>
+                    {item.mrpPaise && item.mrpPaise > item.unitPricePaise && (
+                      <p className="text-[0.68rem] text-[#7b745f] line-through">
+                        {formatINR(item.mrpPaise * item.quantity)}
+                      </p>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
           </section>
 
-          {order.address && (
-            <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
-              <h2 className="flex items-center gap-2 font-display text-2xl text-[#061322]">
-                <MapPin size={19} className="text-[#8b631f]" /> Delivery address
-              </h2>
-              <address className="mt-2 text-sm not-italic leading-6 text-[#5c5548]">
-                <span className="font-semibold text-[#061322]">{order.address.fullName}</span>
-                <br />
-                {order.address.line1}
-                {order.address.line2 ? <>, {order.address.line2}</> : null}
-                {order.address.landmark ? <>, near {order.address.landmark}</> : null}
-                <br />
-                {order.address.city}, {order.address.state} {order.address.postalCode}
-                <br />
-                {order.address.country} · {order.address.phone}
-              </address>
-            </section>
+          {(order.address || order.billingAddress) && (
+            <div className={`grid gap-5 ${order.billingAddress ? "sm:grid-cols-2" : ""}`}>
+              {order.address && (
+                <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
+                  <h2 className="flex items-center gap-2 font-display text-2xl text-[#061322]">
+                    <MapPin size={19} className="text-[#8b631f]" /> Delivery address
+                  </h2>
+                  <address className="mt-2 text-sm not-italic leading-6 text-[#5c5548]">
+                    <span className="font-semibold text-[#061322]">{order.address.fullName}</span>
+                    <br />
+                    {order.address.line1}
+                    {order.address.line2 ? <>, {order.address.line2}</> : null}
+                    {order.address.landmark ? <>, near {order.address.landmark}</> : null}
+                    <br />
+                    {order.address.city}, {order.address.state} {order.address.postalCode}
+                    <br />
+                    {order.address.country} · {order.address.phone}
+                  </address>
+                </section>
+              )}
+              {order.billingAddress && (
+                <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
+                  <h2 className="flex items-center gap-2 font-display text-2xl text-[#061322]">
+                    <FileText size={19} className="text-[#8b631f]" /> Billing address
+                  </h2>
+                  <address className="mt-2 text-sm not-italic leading-6 text-[#5c5548]">
+                    <span className="font-semibold text-[#061322]">{order.billingAddress.fullName}</span>
+                    <br />
+                    {order.billingAddress.line1}
+                    {order.billingAddress.line2 ? <>, {order.billingAddress.line2}</> : null}
+                    {order.billingAddress.landmark ? <>, near {order.billingAddress.landmark}</> : null}
+                    <br />
+                    {order.billingAddress.city}, {order.billingAddress.state} {order.billingAddress.postalCode}
+                    <br />
+                    {order.billingAddress.country} · {order.billingAddress.phone}
+                  </address>
+                </section>
+              )}
+            </div>
           )}
         </div>
 
@@ -480,6 +769,69 @@ export function OrderView({
               </p>
             )}
           </section>
+
+          {(canCancelDirectly || canRequestCancellation) && (
+            <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5 text-[0.72rem] leading-5 text-[#6b5f4c]">
+              <h2 className="font-display text-xl text-[#061322]">
+                {canCancelDirectly ? "Cancel order" : "Need to cancel?"}
+              </h2>
+              <p className="mt-1.5">
+                {canCancelDirectly
+                  ? "Since payment has not been completed, you can cancel this order immediately."
+                  : "Your order has not been dispatched yet. You can request cancellation for review."}
+              </p>
+              {!cancelOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setCancelOpen(true)}
+                  className="mt-3 w-full rounded-lg border border-[#a33a32]/40 bg-white/70 px-3 py-2 text-xs font-semibold text-[#8b322b] hover:bg-white"
+                >
+                  {canCancelDirectly ? "Cancel unpaid order" : "Request cancellation"}
+                </button>
+              ) : (
+                <form onSubmit={submitCancellation} className="mt-3 space-y-2.5">
+                  <div>
+                    <label htmlFor="cancel-reason-input" className="field-label">
+                      Reason (optional)
+                    </label>
+                    <textarea
+                      id="cancel-reason-input"
+                      rows={2}
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      placeholder="Ordered by mistake, changing address…"
+                      className="field resize-y !text-xs"
+                      maxLength={500}
+                    />
+                  </div>
+                  {cancelError && (
+                    <p className="text-xs text-[#8f322b]" role="alert">
+                      {cancelError}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={cancelling}
+                      className="flex-1 rounded-lg bg-[#8b322b] px-3 py-2 text-xs font-semibold text-white hover:bg-[#732822] disabled:opacity-60"
+                    >
+                      {cancelling ? "Submitting…" : canCancelDirectly ? "Confirm cancel" : "Submit request"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCancelOpen(false);
+                        setCancelError("");
+                      }}
+                      className="rounded-lg border border-[#c99a42]/35 px-3 py-2 text-xs text-[#5c5548]"
+                    >
+                      Keep order
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          )}
 
           <section className="rounded-xl border border-[#c99a42]/25 bg-[#fff9ec] p-5 text-[0.72rem] leading-5 text-[#6b5f4c]">
             <h2 className="font-display text-xl text-[#061322]">Need help?</h2>

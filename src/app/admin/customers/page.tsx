@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Search, ShieldCheck, Users } from "lucide-react";
+import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { createAuthClient, getCurrentProfile } from "@/lib/supabase/auth";
 import { formatDate, formatINR } from "@/lib/utils";
 import { processDeletionRequestAction, updateCustomerRoleAction } from "../actions";
@@ -177,14 +178,14 @@ export default async function AdminCustomersPage({ searchParams }: { searchParam
                             <ShieldCheck size={13} className="text-[#8b631f]" />
                             {role === "admin" ? "Administrator" : "Staff"} access
                           </span>
-                          <button
-                            type="submit"
+                          <ConfirmSubmitButton
+                            confirmMessage={`${granted ? "Revoke" : "Grant"} ${role} access for ${customer.full_name || customer.email || "this account"}?`}
                             className={`text-[0.68rem] font-semibold ${
                               granted ? "text-[#8b322b] hover:text-[#5f1f1a]" : "text-[#7a561d] hover:text-[#061322]"
                             }`}
                           >
                             {granted ? "Revoke" : "Grant"}
-                          </button>
+                          </ConfirmSubmitButton>
                         </form>
                       );
                     })}

@@ -65,9 +65,11 @@ export function couponDiscountValue({
 export function parseTaxConfig({
   existing,
   defaultRatePercent,
+  sellerState,
 }: {
   existing: unknown;
   defaultRatePercent: string;
+  sellerState?: string;
   pricesIncludeTax?: boolean;
 }) {
   const current =
@@ -76,9 +78,11 @@ export function parseTaxConfig({
       : {};
   const parsed = Number.parseFloat(defaultRatePercent.trim());
   const bps = Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
+  const trimmedState = typeof sellerState === "string" ? sellerState.trim().slice(0, 80) : undefined;
   return {
     ...current,
     default_tax_rate_bps: Math.min(5000, Math.max(0, bps)),
+    ...(trimmedState !== undefined ? { seller_state: trimmedState || null } : {}),
     // India MVP only supports GST-inclusive catalogue pricing.
     prices_include_tax: true,
   };

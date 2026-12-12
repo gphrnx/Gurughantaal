@@ -19,6 +19,7 @@ export const supportLinks = [
   { href: "/track-order", label: "Track My Order" },
   { href: "/policies/shipping", label: "Shipping Policy" },
   { href: "/policies/returns", label: "Return & Refund Policy" },
+  { href: "/policies/cancellation", label: "Cancellation Policy" },
   { href: "/policies/privacy", label: "Privacy Policy" },
   { href: "/policies/terms", label: "Terms & Conditions" },
   { href: "/bulk-orders", label: "Business & Bulk Enquiries" },

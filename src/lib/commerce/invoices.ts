@@ -27,6 +27,15 @@ export type InvoiceOrderData = {
     postalCode: string;
     country: string;
   } | null;
+  billingAddress?: {
+    fullName: string;
+    line1: string;
+    line2?: string | null;
+    city: string;
+    state: string;
+    postalCode: string;
+    country: string;
+  } | null;
   items: Array<{
     productName: string;
     variantLabel: string;
@@ -91,7 +100,11 @@ export async function generateOrderReceiptPdf(data: InvoiceOrderData): Promise<U
   page.drawLine({ start: { x: left, y }, end: { x: right, y }, thickness: 1, color: line });
   y -= 22;
 
-  drawText("Billed / Shipped To:", left, y, { size: 9, isBold: true, color: muted });
+  drawText("Shipped To:", left, y, { size: 9, isBold: true, color: muted });
+  if (data.billingAddress) {
+    drawText("Billed To:", 320, y, { size: 9, isBold: true, color: muted });
+  }
+  const startPartyY = y;
   y -= 14;
   drawText(data.address?.fullName || data.customerName, left, y, { size: 10, isBold: true });
   y -= 13;
@@ -99,18 +112,38 @@ export async function generateOrderReceiptPdf(data: InvoiceOrderData): Promise<U
   if (data.address) {
     y -= 13;
     drawText(
-      [data.address.line1, data.address.line2].filter(Boolean).join(", ").slice(0, 80),
+      [data.address.line1, data.address.line2].filter(Boolean).join(", ").slice(0, 48),
       left,
       y,
       { size: 9 },
     );
     y -= 13;
     drawText(
-      `${data.address.city}, ${data.address.state} - ${data.address.postalCode}, ${data.address.country}`,
+      `${data.address.city}, ${data.address.state} - ${data.address.postalCode}, ${data.address.country}`.slice(0, 48),
       left,
       y,
       { size: 9 },
     );
+  }
+
+  if (data.billingAddress) {
+    let by = startPartyY - 14;
+    drawText(data.billingAddress.fullName, 320, by, { size: 10, isBold: true });
+    by -= 13;
+    drawText(
+      [data.billingAddress.line1, data.billingAddress.line2].filter(Boolean).join(", ").slice(0, 44),
+      320,
+      by,
+      { size: 9 },
+    );
+    by -= 13;
+    drawText(
+      `${data.billingAddress.city}, ${data.billingAddress.state} - ${data.billingAddress.postalCode}`.slice(0, 44),
+      320,
+      by,
+      { size: 9 },
+    );
+    y = Math.min(y, by);
   }
 
   y -= 24;
@@ -141,6 +174,13 @@ export async function generateOrderReceiptPdf(data: InvoiceOrderData): Promise<U
   page.drawLine({ start: { x: left, y }, end: { x: right, y }, thickness: 1, color: line });
   y -= 18;
 
+  const totalLabel =
+    data.paymentStatus === "refunded"
+      ? "Total (Refunded)"
+      : data.paymentStatus === "partially_refunded"
+        ? "Total (Partially Refunded)"
+        : "Total Paid";
+
   const summaryRows: Array<[string, string, boolean?]> = [
     ["Subtotal (tax-inclusive)", formatPdfINR(data.subtotalPaise)],
     ...(data.discountPaise > 0
@@ -153,7 +193,7 @@ export async function generateOrderReceiptPdf(data: InvoiceOrderData): Promise<U
       : []),
     ["Shipping", data.shippingPaise === 0 ? "FREE" : formatPdfINR(data.shippingPaise)],
     ["Included GST (computed)", formatPdfINR(data.taxPaise)],
-    ["Total Paid", formatPdfINR(data.totalPaise), true],
+    [totalLabel, formatPdfINR(data.totalPaise), true],
   ];
 
   for (const [label, value, isTotal] of summaryRows) {

@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowDown, ArrowLeft, ArrowUp, Boxes, ExternalLink, ImagePlus, Save, Trash2 } from "lucide-react";
+import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { createAuthClient } from "@/lib/supabase/auth";
 import { formatDate, formatINR } from "@/lib/utils";
 import {
@@ -169,8 +170,16 @@ export default async function AdminProductEditPage({ params, searchParams }: Pag
           <input type="hidden" name="id" value={product.id} />
 
           <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
-            <h2 className="font-display text-2xl text-[#061322]">Publishing</h2>
+            <h2 className="font-display text-2xl text-[#061322]">Identity &amp; publishing</h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="sm:col-span-2">
+                <label htmlFor="english-name" className="field-label">Product name (English)</label>
+                <input id="english-name" name="englishName" defaultValue={fragrance?.english_name || ""} maxLength={120} className="field" />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="hindi-name" className="field-label">Hindi name (हिन्दी नाम)</label>
+                <input id="hindi-name" name="hindiName" defaultValue={fragrance?.hindi_name || ""} maxLength={120} className="field" />
+              </div>
               <div>
                 <label htmlFor="product-status" className="field-label">Status</label>
                 <select id="product-status" name="status" defaultValue={product.status} className="field">
@@ -302,9 +311,13 @@ export default async function AdminProductEditPage({ params, searchParams }: Pag
                       <form action={deleteProductImageAction}>
                         <input type="hidden" name="productId" value={product.id} />
                         <input type="hidden" name="imageId" value={image.id} />
-                        <button type="submit" aria-label="Delete image" className="grid h-7 w-7 place-items-center rounded border border-[#a33a32]/25 text-[#8b322b]">
+                        <ConfirmSubmitButton
+                          confirmMessage="Remove this product image from the catalogue?"
+                          ariaLabel="Delete image"
+                          className="grid h-7 w-7 place-items-center rounded border border-[#a33a32]/25 text-[#8b322b]"
+                        >
                           <Trash2 size={12} />
-                        </button>
+                        </ConfirmSubmitButton>
                       </form>
                     </div>
                   </li>
@@ -393,13 +406,23 @@ export default async function AdminProductEditPage({ params, searchParams }: Pag
                 <form action={adjustStockAction} className="mt-3 flex flex-wrap items-end gap-2 border-t border-[#b98b43]/20 pt-3">
                   <input type="hidden" name="productId" value={product.id} />
                   <input type="hidden" name="variantId" value={variant.id} />
-                  <div className="w-28">
+                  <div className="w-24">
                     <label htmlFor={`delta-${variant.id}`} className="field-label">Adjust by</label>
-                    <input id={`delta-${variant.id}`} name="delta" type="number" required className="field !min-h-[38px]" placeholder="e.g. 25" />
+                    <input id={`delta-${variant.id}`} name="delta" type="number" required className="field !min-h-[38px]" placeholder="±25" />
+                  </div>
+                  <div className="w-36">
+                    <label htmlFor={`reason-${variant.id}`} className="field-label">Type</label>
+                    <select id={`reason-${variant.id}`} name="reason" defaultValue="restock" className="field !min-h-[38px]">
+                      <option value="restock">Restock</option>
+                      <option value="adjustment">Adjustment</option>
+                      <option value="correction">Correction</option>
+                      <option value="damage">Damage / Expired</option>
+                      <option value="return">Return Restock</option>
+                    </select>
                   </div>
                   <div className="min-w-[180px] flex-1">
-                    <label htmlFor={`note-${variant.id}`} className="field-label">Reason / note</label>
-                    <input id={`note-${variant.id}`} name="note" className="field !min-h-[38px]" placeholder="Supplier delivery, stock count…" />
+                    <label htmlFor={`note-${variant.id}`} className="field-label">Reason / note *</label>
+                    <input id={`note-${variant.id}`} name="note" required minLength={3} className="field !min-h-[38px]" placeholder="Supplier delivery, stock count…" />
                   </div>
                   <button type="submit" className="btn-dark !min-h-[38px] !text-[0.7rem]">Adjust stock</button>
                 </form>

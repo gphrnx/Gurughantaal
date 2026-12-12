@@ -38,7 +38,12 @@ export async function POST(request: Request) {
 
   const eventType = event.event;
   const paymentEntity = event.payload?.payment?.entity;
-  const providerPaymentId = paymentEntity?.id ? String(paymentEntity.id) : null;
+  const refundEntity = event.payload?.refund?.entity;
+  const providerPaymentId = paymentEntity?.id
+    ? String(paymentEntity.id)
+    : refundEntity?.payment_id
+      ? String(refundEntity.payment_id)
+      : null;
   const providerOrderId = paymentEntity?.order_id
     ? String(paymentEntity.order_id)
     : event.payload?.order?.entity?.id

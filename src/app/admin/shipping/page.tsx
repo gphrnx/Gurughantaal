@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Pencil, Plus, Truck } from "lucide-react";
+import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { indianStates } from "@/lib/indian-states";
 import { createAuthClient, getCurrentProfile } from "@/lib/supabase/auth";
 import type { ShippingZoneRecord } from "@/lib/types";
@@ -446,12 +447,12 @@ export default async function AdminShippingPage({ searchParams }: { searchParams
                     </form>
                     <form action={deleteShippingZoneAction}>
                       <input type="hidden" name="id" value={zone.id} />
-                      <button
-                        type="submit"
+                      <ConfirmSubmitButton
+                        confirmMessage={`Delete shipping zone "${zone.name}"?`}
                         className="rounded-lg border border-[#a33a32]/35 px-2.5 py-1 text-xs font-semibold text-[#8f322b] hover:bg-[#a33a32]/10"
                       >
                         Delete
-                      </button>
+                      </ConfirmSubmitButton>
                     </form>
                   </div>
                 </div>

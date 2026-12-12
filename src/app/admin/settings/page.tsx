@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { AlertTriangle, Settings } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Settings, ShieldAlert } from "lucide-react";
+import { indianStates } from "@/lib/indian-states";
+import { emailConfigured, env, razorpayConfigured, supabaseConfigured } from "@/lib/env";
 import { getCurrentProfile, createAuthClient } from "@/lib/supabase/auth";
 import { formatDate } from "@/lib/utils";
 import { updateSettingsAction } from "../actions";
@@ -44,6 +46,14 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
   const settings = data as SettingsRecord | null;
   const canEdit = context.isSuperAdmin;
   const defaultTaxRate = Number(settings?.tax_config?.default_tax_rate_bps ?? 1200) / 100;
+  const sellerState =
+    typeof settings?.tax_config?.seller_state === "string" ? settings.tax_config.seller_state : "";
+  const razorpayMode = !razorpayConfigured
+    ? "Not configured"
+    : env.RAZORPAY_KEY_ID?.startsWith("rzp_live_")
+      ? "Live Mode"
+      : "Test Mode";
+  const gstReady = Boolean(settings?.gstin?.trim() && sellerState);
 
   return (
     <div>
@@ -179,6 +189,83 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
                 Catalogue prices include GST (required for India MVP)
               </label>
             </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="sellerState" className="field-label">Seller registered state (for CGST+SGST vs IGST)</label>
+              <select
+                id="sellerState"
+                name="sellerState"
+                defaultValue={sellerState}
+                className="field"
+                disabled={!canEdit}
+              >
+                <option value="">Not configured</option>
+                {indianStates.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-[0.62rem] text-[#857b6a]">
+                Required alongside GSTIN before statutory GST tax invoices can be issued.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
+          <h2 className="font-display text-2xl text-[#061322]">Integrations &amp; operational readiness</h2>
+          <p className="mt-1 text-[0.7rem] text-[#857b6a]">
+            Live status of external services and statutory requirements. Secrets are configured via server environment variables.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <StatusTile
+              label="Database (Supabase)"
+              ok={supabaseConfigured}
+              status={supabaseConfigured ? "Configured" : "Not configured"}
+              detail={supabaseConfigured ? "Auth, RLS and service-role connected." : "Requires SUPABASE env vars."}
+            />
+            <StatusTile
+              label="Payments (Razorpay)"
+              ok={razorpayConfigured}
+              status={razorpayMode}
+              detail={razorpayConfigured ? "Payment initiation and webhook signature verification active." : "Requires RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET in .env.local."}
+            />
+            <StatusTile
+              label="Transactional Email (Resend)"
+              ok={emailConfigured}
+              status={emailConfigured ? "Configured" : "Not configured"}
+              detail={emailConfigured ? "Order, refund and low-stock alert emails enabled." : "Requires RESEND_API_KEY & EMAIL_FROM in .env.local."}
+            />
+            <StatusTile
+              label="Statutory GST Invoices"
+              ok={gstReady}
+              status={gstReady ? "Ready" : "Incomplete"}
+              detail={gstReady ? `GSTIN and seller state (${sellerState}) configured.` : "Set GSTIN and Seller state above; order receipts remain available."}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
+          <h2 className="font-display text-2xl text-[#061322]">Legal &amp; policy pages</h2>
+          <p className="mt-1 text-[0.7rem] text-[#857b6a]">
+            Public storefront policy routes served to customers.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[
+              { href: "/policies/privacy", label: "Privacy Policy" },
+              { href: "/policies/terms", label: "Terms & Conditions" },
+              { href: "/policies/shipping", label: "Shipping Policy" },
+              { href: "/policies/returns", label: "Return & Refund Policy" },
+              { href: "/policies/cancellation", label: "Cancellation Policy" },
+              { href: "/contact", label: "Contact Page" },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                target="_blank"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#c99a42]/35 bg-[#fdf6e8] px-3 py-2 text-xs font-semibold text-[#061322] hover:border-[#c99a42]"
+              >
+                {item.label} <ExternalLink size={12} className="text-[#8b631f]" />
+              </Link>
+            ))}
           </div>
         </section>
 
@@ -226,6 +313,31 @@ function Field({
     <div>
       <label htmlFor={name} className="field-label">{label}</label>
       <input id={name} name={name} type={type} defaultValue={defaultValue} className="field" disabled={disabled} />
+    </div>
+  );
+}
+
+function StatusTile({
+  label,
+  ok,
+  status,
+  detail,
+}: {
+  label: string;
+  ok: boolean;
+  status: string;
+  detail: string;
+}) {
+  return (
+    <div className="rounded-lg border border-[#c99a42]/25 bg-[#fdf6e8] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-[#061322]">{label}</p>
+        <span className={`inline-flex items-center gap-1 text-[0.68rem] font-semibold ${ok ? "text-[#285b43]" : "text-[#8b631f]"}`}>
+          {ok ? <CheckCircle2 size={13} /> : <ShieldAlert size={13} />}
+          {status}
+        </span>
+      </div>
+      <p className="mt-1 text-[0.68rem] leading-4 text-[#6b5f4c]">{detail}</p>
     </div>
   );
 }

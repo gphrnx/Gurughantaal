@@ -88,6 +88,11 @@ export function publicRazorpayKeyId() {
   return env.NEXT_PUBLIC_RAZORPAY_KEY_ID || env.RAZORPAY_KEY_ID || null;
 }
 
+export function isRazorpayTestMode() {
+  const keyId = env.RAZORPAY_KEY_ID || env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
+  return keyId.startsWith("rzp_test_");
+}
+
 export async function createRazorpayOrder({
   amountPaise,
   receipt,

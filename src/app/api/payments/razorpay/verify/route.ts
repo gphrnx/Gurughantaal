@@ -8,8 +8,8 @@ import { getOrderForAccess } from "@/lib/commerce/orders";
 import { fetchRazorpayPayment, verifyPaymentSignature } from "@/lib/payments/razorpay";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { clientIpFromHeaders, hashRateLimitKey, isSameOrigin } from "@/lib/security";
-import { sendTransactionalEmail } from "@/lib/notifications/email";
-import { absoluteUrl, formatINR } from "@/lib/utils";
+import { sendOrderEventEmail } from "@/lib/notifications/order-emails";
+import { processPendingLowStockAlerts } from "@/lib/notifications/inventory-alerts";
 
 export const runtime = "nodejs";
 
@@ -117,6 +117,12 @@ export async function POST(request: Request) {
 
   if (!captured) {
     if (providerPayment.status === "authorized") {
+      await Promise.resolve(
+        admin.rpc("record_payment_signature_verified", {
+          p_provider_order_id: payment.provider_order_id,
+          p_provider_payment_id: providerPayment.id,
+        }),
+      ).catch(() => {});
       await admin.rpc("record_payment_authorized", {
         p_provider_order_id: payment.provider_order_id,
         p_provider_payment_id: providerPayment.id,
@@ -129,6 +135,13 @@ export async function POST(request: Request) {
           currency: providerPayment.currency,
         },
       });
+      void sendOrderEventEmail({
+        admin,
+        orderId: order.id,
+        eventKey: `payment_pending:${payment.provider_order_id}`,
+        template: "payment_pending",
+        extra: { accessToken: parsed.data.accessToken },
+      }).catch(() => {});
       return jsonOk(
         {
           orderNumber: order.order_number,
@@ -142,6 +155,13 @@ export async function POST(request: Request) {
     }
 
     if (providerPayment.status === "failed") {
+      void sendOrderEventEmail({
+        admin,
+        orderId: order.id,
+        eventKey: `payment_failure:${payment.provider_order_id}:${providerPayment.id}`,
+        template: "payment_failure",
+        extra: { accessToken: parsed.data.accessToken },
+      }).catch(() => {});
       return jsonError(
         "The payment attempt was unsuccessful. No charge was captured.",
         409,
@@ -180,6 +200,15 @@ export async function POST(request: Request) {
     );
   }
 
+  await Promise.resolve(
+    admin.rpc("record_payment_signature_verified", {
+      p_provider_order_id: payment.provider_order_id,
+      p_provider_payment_id: providerPayment.id,
+    }),
+  ).catch(() => {});
+
+  void processPendingLowStockAlerts().catch(() => {});
+
   const result = captureResult as {
     already_processed?: boolean;
     confirmed?: boolean;
@@ -200,19 +229,12 @@ export async function POST(request: Request) {
   }
 
   if (!result?.already_processed) {
-    void sendTransactionalEmail({
-      to: order.email,
-      subject: `Order confirmed — ${order.order_number}`,
-      heading: "Your order is confirmed.",
-      paragraphs: [
-        `Thank you, ${order.customer_name}. We have received your payment of ${formatINR(order.total_paise)} for order ${order.order_number}.`,
-        "Our team will prepare your order and share dispatch details when it ships.",
-      ],
-      reference: order.order_number,
-      ctaLabel: "View your order",
-      ctaHref: absoluteUrl(
-        `/orders/${order.order_number}?token=${encodeURIComponent(parsed.data.accessToken || "")}`,
-      ),
+    void sendOrderEventEmail({
+      admin,
+      orderId: order.id,
+      eventKey: `order_confirmation:${order.id}`,
+      template: "order_confirmation",
+      extra: { accessToken: parsed.data.accessToken },
     }).catch((error) => {
       console.error("[payments/verify] Confirmation email failed", {
         message: error instanceof Error ? error.message : "unknown",

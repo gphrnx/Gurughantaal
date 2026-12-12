@@ -1,83 +1,95 @@
-# Gurughantaal / Vasudhaiva — Administrative Dashboard Audit
+# Phase F9 — Complete Admin Dashboard Audit, Improvements & Verification
 
-**Audit Date:** 2026-12-10  
-**Target Environment:** `http://localhost:3001/admin`  
-**Final Verdict:** **ADMIN DASHBOARD IMPLEMENTED — CONFIGURATION MISSING** *(with minor documented gaps: no `/admin/fragrances` CRUD page, no `/admin/audit-logs` viewer, and `store_settings` contact fields are not yet wired into `/contact` or the footer)*
-
----
-
-## 1. Executive Answers (1–18)
-
-1. **Does the admin dashboard actually exist?**  
-   **Yes.** `src/app/admin/` contains 14 route/layout/action files (~4,900 lines of TypeScript/TSX) implementing a complete operations console.
-2. **Is it fully implemented or partially implemented?**  
-   **Substantially implemented** for core e-commerce operations (dashboard metrics, products, variants, images, categories, inventory, orders, shipments, refunds, reconciliation, customers, role management, account deletion requests, coupons, enquiries, editorial content, and store settings). Two secondary modules are absent: a dedicated `/admin/fragrances` manager and an `/admin/audit-logs` viewer (though `audit_logs` is written by `log_admin_action`).
-3. **Why is the current admin access screen displayed?**  
-   `src/app/admin/layout.tsx` (lines 18–25) checks `if (!supabaseConfigured || !context)` and renders `AdminGate` (lines 80–121). Because `supabaseConfigured` is `false`, `AdminGate` renders `"Admin access"` and `"The store database is not configured in this environment. Admin tools require Supabase credentials and an assigned admin role."` with `"Return to store"`.
-4. **Which specific configuration variables are missing or invalid?**  
-   `.env.local` and `.env` are absent. In `src/lib/env.ts` (lines 69–73), `supabaseConfigured` requires:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY`  
-   *(Note: Razorpay variables are **not** required for admin access, though `refundOrderAction` checks `razorpayConfigured` before calling Razorpay.)*
-5. **Is Supabase connected?**  
-   **No.** `GET http://localhost:3001/api/health` returns `{"app":"ok","database":"not_configured","payments":"not_configured","email":"not_configured"}`.
-6. **Are the required database migrations available?**  
-   **Yes.** All 17 SQL migrations exist in `supabase/migrations/` (from `202612040001_initial_schema.sql` through `202612090002_phase6_security_rls_hardening.sql`), plus `supabase/seed/seed.sql`.
-7. **How is the first administrator created securely?**  
-   Users cannot self-assign `admin` (`handle_new_user()` trigger always assigns `'customer'`, and `user_roles` RLS `roles_admin_all` requires `public.is_admin()`). The first admin must be bootstrapped out-of-band via SQL / service-role after signing up (see `ADMIN_BOOTSTRAP_GUIDE.md`).
-8. **How does an administrator log in?**  
-   Via the standard customer login page (`/login`, e.g. `/login?next=/admin`) using `LoginForm` and Supabase Auth. There is no separate admin login page.
-9. **Which administrative modules actually exist?**  
-   Dashboard (`/admin`), Products (`/admin/products`, `/admin/products/new`, `/admin/products/[id]`), Categories (`/admin/categories`), Inventory (`/admin/inventory`), Orders (`/admin/orders`, `/admin/orders/[orderNumber]`), Customers (`/admin/customers`), Coupons (`/admin/coupons`), Enquiries (`/admin/enquiries`), Content (`/admin/content`), Settings (`/admin/settings`).
-10. **Which modules work (code-verified)?**  
-    All 13 implemented routes are database-backed via `createAuthClient()` and `src/app/admin/actions.ts` (24 server actions) with strict `requireStaffClient()` / `requireAdminClient()` guards and PostgreSQL RLS/RPCs. *(Live runtime execution against a local Supabase instance is currently blocked in this environment — see Section 4.)*
-11. **Which modules require implementation?**  
-    - `/admin/fragrances` (currently fragrances are seeded via `seed.sql` and selected in `/admin/products/new`, with no UI to create/edit fragrances).
-    - `/admin/audit-logs` viewer (table + `log_admin_action` RPC exist, no UI page).
-    - Wiring `store_settings` contact fields into `ContactPage` and `StoreFooter`.
-12. **Which modules require external configuration?**  
-    - **All `/admin/*` routes:** Require Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) + `product-images` Storage bucket for image uploads.
-    - **Refund execution (`refundOrderAction`):** Requires `razorpayConfigured` (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`); fails safely with `?error=razorpay_not_configured` when absent.
-13. **How are actual products published?**  
-    Create or edit a product in `/admin/products/new` or `/admin/products/[id]`, add at least one active variant with `price_paise > 0` (`productIsPublishable()` check in `actions.ts` lines 106–118), then set `status` to `published`.
-14. **How are variants and prices configured?**  
-    In `/admin/products/new` (creates product + initial inactive variant via `admin_create_product_with_variant`) and `/admin/products/[id]` (`createVariantAction`, `updateVariantAction`, `adjustStockAction` with rupee-to-paise conversion and `price <= mrp` validation).
-15. **How does product publication affect Add to Cart availability?**  
-    `src/lib/catalogue.ts` (`getDatabaseCatalogue()` / `getProductBySlug()`) queries `products` where `status = 'published'` and filters `product_variants` where `active = true` and `price_paise > 0`. Once a published product has at least one active, priced variant, `ProductPurchasePanel` and `FragranceCard` automatically render price, variant selector, quantity selector, and `Add to Cart` (Razorpay is not required for Add to Cart).
-16. **Can store settings remove the current contact information placeholders?**  
-    **No — not without a small code change.** `/admin/settings` saves `contact_phone`, `contact_email`, `bulk_email`, `business_address`, and `business_hours` into `public.store_settings`, **but** `src/app/(store)/contact/page.tsx` and `src/components/layout/footer.tsx` currently read `business` from `src/lib/env.ts` (`NEXT_PUBLIC_CONTACT_*` / `NEXT_PUBLIC_BUSINESS_*` env vars), not from `store_settings`. (Only `StoreHeader` reads `store_settings` for `business_name`, `logo_url`, and `announcement_banner`.)
-17. **What is required to access the admin dashboard locally?**  
-    A local or isolated Supabase instance with all 17 migrations applied, `.env.local` configured with Supabase URL/keys, dev server restarted, a user account created via `/signup`, and an `'admin'` row inserted into `public.user_roles` (see `LOCAL_SUPABASE_SETUP.md` and `ADMIN_BOOTSTRAP_GUIDE.md`).
-18. **What are the remaining security or functionality blockers?**  
-    - Missing `.env.local` / Supabase instance.
-    - `store_settings` contact fields not wired to `/contact` & footer.
-    - No `/admin/fragrances` or `/admin/audit-logs` UI.
-    - No live browser E2E verification against a seeded local Supabase DB yet.
+**Audit Date:** 2026-12-12  
+**Target Environment:** `http://localhost:3001/admin` (Supabase project `wsxlrjqxtbrvhzwothlr`)  
+**Phase Status:** **PASS** *(with external credential blockers documented in Section 6)*
 
 ---
 
-## 2. Authentication, Authorization & Security Verification
+## 1. Executive Summary
 
-- **Middleware / Proxy (`src/proxy.ts`):** Intercepts `/account/*` and `/admin/*` when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, redirecting unauthenticated users to `/login?next=...`. When unconfigured, it passes through to `AdminLayout`.
-- **Layout Gate (`src/app/admin/layout.tsx`):**
-  - Unconfigured Supabase → `AdminGate` (`"The store database is not configured in this environment."`).
-  - Unauthenticated visitor → `AdminGate` (`"Sign in with an account that has an admin or staff role..."` + `Sign in` button).
-  - Authenticated customer (no `admin`/`staff` role) → `AdminGate` (`denied = true`: `"Your account is signed in but does not have an admin or staff role..."`).
-  - Staff user (`staff` in `user_roles`) → Allowed into `/admin`, but `Coupons` nav link is hidden (`adminOnly: true`), `Settings` & `Content` & `Customers` role management are read-only, and `requireAdminClient()` redirects staff to `/admin?error=admin_required` on admin-only actions (`updateSettingsAction`, `upsertContentAction`, `saveCouponAction`, `toggleCouponAction`, `deleteCouponAction`, `refundOrderAction`, `processDeletionRequestAction`, `updateCustomerRoleAction`).
-  - Admin user (`admin` in `user_roles`) → Full access (`isSuperAdmin = true`).
-- **Database Enforcement (`supabase/migrations/`):**
-  - `user_roles` has RLS enabled: `roles_select_own` and `roles_admin_all` (`using (public.is_admin())`).
-  - `handle_new_user()` always inserts `'customer'` only.
-  - `updateCustomerRoleAction` blocks self-role modification (`self_role`) and removing the last admin (`last_admin`).
-  - Service-role key (`SUPABASE_SERVICE_ROLE_KEY`) is restricted to `server-only` (`src/lib/supabase/public.ts`); all `/admin` pages and `actions.ts` use `createAuthClient()` (anon key + user session cookies), so PostgreSQL RLS and RPC role checks (`is_staff()` / `is_admin()`) are enforced on every query and mutation.
+A complete end-to-end audit of the Gurughantaal / Vasudhaiva admin dashboard (`src/app/admin/*` and `src/components/admin/*`) was performed across all 12 admin modules (F9A–F9L). All core modules are database-backed via Supabase with strict `requireStaffClient()` / `requireAdminClient()` server-action guards, middleware (`src/proxy.ts`) route protection, and PostgreSQL RLS/RPC enforcement.
+
+During the audit, several functional, UX, and security gaps were identified and fixed without rebuilding working modules or altering existing development products/shipping zones:
+- **F9A (`/admin`)**: Added date-range filter pills (`7d`, `30d`, `90d`, `1y`), rendered Order Fulfilment Breakdown (`fulfilment_counts`) and Payment Status Breakdown (`payment_counts`), added active/total variant counts, added Recent Admin Activity (`audit_logs`), fixed low-stock alert count to use `metrics.low_stock_variants`, and fixed active date-pill text contrast on mobile.
+- **F9B (`/admin/products`, `/admin/products/[id]`, `/admin/categories`)**: Added English and Hindi product name editing (`fragrances.english_name`, `fragrances.hindi_name`) on `/admin/products/[id]`, added responsive mobile product cards on `/admin/products`, and added confirmation dialogs for destructive image/category deletions.
+- **F9C (`/admin/orders`, `/admin/orders/[orderNumber]`)**: Added responsive mobile order cards on `/admin/orders` and confirmation dialogs on `cancelOrderAction` and `refundOrderAction`.
+- **F9D (`/admin/payments`)**: Added KPI summary strip, a dedicated **Refunds** tab (`?tab=refunds`), reconciliation alert banner, and sanitized `returnTo` in `retryNotificationAction` to prevent open-redirect vectors.
+- **F9I (`/admin/settings`)**: Added **Seller registered state** (`tax_config.seller_state`) selector, **Integrations & operational readiness** status panel (Supabase, Razorpay Test/Live/Unconfigured, Resend Email, Statutory GST Invoice readiness), and **Legal & policy pages** quick links.
+- **F9J (Navigation & Destructive Actions)**: Added a reusable `ConfirmSubmitButton` client component across destructive actions (category delete, product image delete, coupon delete, shipping zone delete, role grant/revoke, order cancel, order refund) and upgraded `AdminNav` with a collapsible mobile menu drawer (`Menu` / `Close`).
 
 ---
 
-## 3. Local Browser Verification Status
+## 2. Module & Route Audit Matrix
 
-- **Unconfigured Runtime (`http://localhost:3001/admin`):** Verified in headless Chromium — returns HTTP `200`, renders `AdminGate` with `"Admin access"` and `"The store database is not configured in this environment."`
-- **Configured Local Supabase Browser Verification:** **BLOCKED** in this workspace environment because:
-  1. `supabase` CLI and `psql` are not installed on the host.
-  2. Local Docker ports `54321`–`54324` are currently occupied by an unrelated project (`supabase_*_Saladcode`), which must not be touched or modified.
-  - Static code + migration verification was completed in full; live admin E2E verification remains pending until an isolated Supabase instance is provisioned per `LOCAL_SUPABASE_SETUP.md`.
+| Phase | Route / Module | Status | Key Features Verified & Improvements Applied |
+| :--- | :--- | :--- | :--- |
+| **F9A** | `/admin` (Overview) | **PASS** | Live metrics via `admin_dashboard_metrics(p_days)`, date-range filter (`7d`/`30d`/`90d`/`1y`), fulfilment & payment breakdowns, product & variant counts, low-stock & reconciliation banners, recent orders & `audit_logs` activity. |
+| **F9B** | `/admin/products`, `/new`, `/[id]`, `/bulk`, `/admin/categories` | **PASS** | Product creation, English & Hindi name editing, descriptions, image upload (MIME + magic-byte sniffing, 5 MB limit) & reordering, categories, featured toggle, variants/SKUs/MRP/selling price/GST, duplicate SKU guard, mobile cards, delete confirmations. |
+| **F9C** | `/admin/orders`, `/admin/orders/[orderNumber]` | **PASS** | Server-side search, payment/fulfilment/cancellation/reconciliation filters, pagination, transition guards, shipment & tracking, delivery estimates, inline receipt & PDF download, return inspection & restock, `audit_logs`, mobile cards, cancel/refund confirmations. |
+| **F9D** | `/admin/payments` | **PASS** | KPI strip, Payments/Refunds/Webhook Events/Email Logs tabs, search & date/status filters, Razorpay IDs, signature verification status, reconciliation banner, failed email retry with `returnTo` sanitization. |
+| **F9E** | `/admin/inventory` | **PASS** | Physical/reserved/available stock, immutable `inventory_movements` ledger, mandatory adjustment reasons, low-stock alerts & thresholds, reservation drift check, reports, cost valuation where `cost_paise` is set. |
+| **F9F** | `/admin/shipping` | **PASS** | Shipping zones, allow/block rules, PIN prefixes & exact PINs, state rules, flat & weight-based charges, free-shipping threshold, min order, estimated delivery, activation toggle, delete confirmation. |
+| **F9G** | `/admin/coupons` | **PASS** | Create/edit coupons, percentage & fixed discounts, min order, max discount cap, IST start/expiry dates, usage & per-customer limits, product/category scoping, activation toggle, delete confirmation. |
+| **F9H** | `/admin/customers` | **PASS** | Customer search, profile & lifetime paid stats, role badges, super-admin role grant/revoke (self-role & last-admin protected), deletion requests, confirmations on role changes. No passwords or tokens exposed. |
+| **F9I** | `/admin/settings` | **PASS** | Business details, logo URL validation, GSTIN & **Seller state** (`tax_config.seller_state`), shipping defaults, tax config, social links, **Integrations & operational readiness** panel, legal/policy links. |
+| **F9J** | `AdminLayout` & `AdminNav` | **PASS** | Collapsible mobile menu (`Menu`/`Close`), consistent desktop sidebar, zero horizontal overflow across all 12 routes on desktop (`1280×720`) and mobile (`Pixel 7`). |
+| **F9K** | Security & Permissions | **PASS** | `src/proxy.ts` redirects unauthenticated `/admin/*` requests to `/login`; `AdminLayout` blocks non-admin/staff users; every mutation enforces `requireStaffClient()`/`requireAdminClient()`; `retryNotificationAction` `returnTo` validated; Supabase security advisors reviewed. |
+| **F9L** | Testing & Regression | **PASS** | `lint`, `typecheck`, `vitest` (16/16 files, 107/107 tests), `next build` (55/55 routes), `e2e/phase-f9-admin.spec.ts` (6/6 desktop + mobile), and full sequential Playwright suite (`76 passed, 12 skipped, 0 failed`). |
+
+---
+
+## 3. Defects Discovered & Fixes Implemented
+
+1. **Missing Dashboard Date Filters, Breakdowns & Activity Feed (`src/app/admin/page.tsx`)**
+   - *Fix:* Added `?days=7|30|90|365` filter pills wired to `admin_dashboard_metrics`, rendered `fulfilment_counts` and `payment_counts` grids, added active/total variant counts, and added a `Recent activity` feed from `audit_logs`.
+2. **Active Date-Range Pill Contrast on Mobile (`src/app/admin/page.tsx`)**
+   - *Fix:* Visual screenshot inspection caught dark text on `#0b2038` background for the active `30d` link; wrapped label in `<span className={days === w ? "text-[#f7dfa4]" : ""}>` matching `AdminNav`.
+3. **Inability to Edit Product English/Hindi Names (`src/app/admin/products/[id]/page.tsx`, `src/app/admin/actions.ts`)**
+   - *Fix:* Added `englishName` and `hindiName` fields to the product edit form and updated `updateProductAction` to persist changes to the linked `fragrances` row.
+4. **Open-Redirect Risk in `retryNotificationAction` (`src/app/admin/actions.ts`)**
+   - *Fix:* Validated `returnTo` so only internal `/admin...` paths (excluding `//`) are accepted, defaulting to `/admin/payments`.
+5. **Missing Refunds Tab & Reconciliation Visibility on `/admin/payments` (`src/app/admin/payments/page.tsx`)**
+   - *Fix:* Added KPI summary cards, a `Refunds` tab (`?tab=refunds`), and a reconciliation alert banner linking to `/admin/orders?reconciliation=required`.
+6. **Missing Seller State & Integration Status on `/admin/settings` (`src/app/admin/settings/page.tsx`, `src/lib/admin/validation.ts`)**
+   - *Fix:* Added `sellerState` (`indianStates`) to `parseTaxConfig` and `/admin/settings`, plus an `Integrations & operational readiness` section (Supabase, Razorpay, Resend, GST invoice readiness) and `Legal & policy pages` links.
+7. **Mobile Navigation & Destructive Action Confirmations (`src/components/admin/admin-nav.tsx`, `src/components/admin/confirm-submit-button.tsx`, multiple admin pages)**
+   - *Fix:* Made mobile admin nav collapsible, added mobile card views to `/admin/products` and `/admin/orders`, and added `ConfirmSubmitButton` to destructive delete/cancel/refund/role actions.
+8. **F5 Registered-Customer Checkout Test URL Wait (`e2e/phase-f5-checkout.spec.ts:172`)**
+   - *Root Cause:* `expect(page).toHaveURL(/\/fragrances/)` matched `/login?next=/fragrances` immediately before `signInWithPassword` completed, causing `page.goto("/products/kasturi")` to abort the in-flight auth request and leave the user unauthenticated at `/checkout`.
+   - *Fix:* Changed the wait to `page.waitForURL((url) => url.pathname === "/fragrances", { timeout: 15_000 })`, resolving the failure without modifying or weakening any checkout assertions.
+
+---
+
+## 4. Security & Supabase Advisor Findings
+
+- **Route & Action Authorization:** Verified unauthenticated `/admin/*` redirects to `/login?next=...` and authenticated non-staff users see the `Admin access` denied gate.
+- **Supabase Security Advisors (`get_advisors`):**
+  - `checkout_idempotency` has RLS enabled with no policies (intentional: service-role only).
+  - `auth_leaked_password_protection` warning: Enable leaked password protection in Supabase Auth dashboard before production launch.
+  - `SECURITY DEFINER` functions in `public` (e.g., `admin_dashboard_metrics`, `admin_adjust_stock`) enforce `public.is_staff()` / `public.is_admin()` internally and set `search_path = 'public'`.
+
+---
+
+## 5. Verification Results (`http://localhost:3001`)
+
+- **`npm run lint`:** PASS (0 errors)
+- **`npm run typecheck`:** PASS (0 errors)
+- **`npm test -- --run`:** PASS — 16 test files, 107/107 tests passed
+- **`npm run build`:** PASS — 55/55 routes compiled
+- **`PLAYWRIGHT_BASE_URL=http://localhost:3001 npx playwright test e2e/phase-f9-admin.spec.ts`:** PASS — 6/6 passed (Desktop Chromium & Mobile Pixel 7)
+- **`PLAYWRIGHT_BASE_URL=http://localhost:3001 npx playwright test --workers=1`:** **PASS** — 76 passed, 12 skipped, 0 failed (desktop Chromium & mobile Pixel 7)
+- **Screenshots Captured (in conversation scratch directory):**
+  - `f9-admin-dashboard-desktop.png`
+  - `f9-admin-dashboard-mobile.png`
+  - `f9-admin-settings-desktop.png`
+  - `f9-admin-settings-mobile.png`
+
+---
+
+## 6. Remaining Blockers & Manual Configuration Requirements
+
+1. **Razorpay Test/Live Credentials (`BLOCKED`):** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are not set in `.env.local`; live/test payment capture and refunds remain disabled.
+2. **Resend Email Credentials (`BLOCKED`):** `RESEND_API_KEY`, `EMAIL_FROM`, and `BUSINESS_NOTIFICATION_EMAIL` are not set; transactional & low-stock emails are logged as skipped/failed in `notification_logs`.
+3. **Statutory GST Tax Invoices (`BLOCKED`):** Merchant `GSTIN` and `Seller registered state` must be configured in `/admin/settings` before statutory GST invoices can be issued (order receipts remain available).
+4. **Supabase Auth Leaked Password Protection (`PENDING MANUAL SECURITY TASK`):** Verified via `supabase_mcp` `get_advisors` (`auth_leaked_password_protection`) that HaveIBeenPwned leaked password protection is still disabled in Supabase Auth. Enable it in the Supabase Auth dashboard (*Authentication → Sign In / Providers → Password Settings*) before production launch.

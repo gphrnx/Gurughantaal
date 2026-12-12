@@ -3,6 +3,19 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/public";
 import type { FulfilmentStatus, PaymentStatus } from "@/lib/types";
 
+export type OrderBillingAddress = {
+  fullName: string;
+  phone: string;
+  email: string;
+  line1: string;
+  line2?: string | null;
+  landmark?: string | null;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+};
+
 export type OrderRecord = {
   id: string;
   order_number: string;
@@ -20,9 +33,14 @@ export type OrderRecord = {
   total_paise: number;
   coupon_code: string | null;
   customer_note: string | null;
+  billing_address: OrderBillingAddress | null;
   placed_at: string;
   paid_at: string | null;
   cancelled_at: string | null;
+  cancellation_requested_at: string | null;
+  cancellation_reason: string | null;
+  cancellation_request_status: "requested" | "approved" | "rejected" | null;
+  cancellation_reviewed_at: string | null;
   reservation_expires_at: string | null;
   order_items: Array<{
     id: string;
@@ -72,6 +90,17 @@ export type OrderRecord = {
     provider_payment_id: string | null;
     amount_paise: number;
     method: string | null;
+    captured_at: string | null;
+    error_description: string | null;
+    created_at: string;
+  }>;
+  refunds?: Array<{
+    id: string;
+    amount_paise: number;
+    status: string;
+    reason: string;
+    provider_refund_id: string | null;
+    processed_at: string | null;
     created_at: string;
   }>;
   shipments: Array<{
@@ -92,18 +121,32 @@ export type OrderRecord = {
     note: string | null;
     created_at: string;
   }>;
+  invoices:
+    | {
+        invoice_number: string;
+        issued_at: string;
+      }
+    | Array<{
+        invoice_number: string;
+        issued_at: string;
+      }>
+    | null;
 };
 
 const ORDER_SELECT = `id, order_number, user_id, customer_name, email, phone, payment_status,
   fulfilment_status, reconciliation_required, subtotal_paise, discount_paise, tax_paise, shipping_paise, total_paise,
-  coupon_code, customer_note, placed_at, paid_at, cancelled_at, reservation_expires_at,
+  coupon_code, customer_note, billing_address, placed_at, paid_at, cancelled_at,
+  cancellation_requested_at, cancellation_reason, cancellation_request_status, cancellation_reviewed_at,
+  reservation_expires_at,
   order_items(id, product_name, hindi_name, sku, variant_label, product_type, image_url,
     quantity, unit_price_paise, mrp_paise, tax_paise, line_total_paise),
   order_addresses(full_name, phone, email, line1, line2, landmark, city, state, postal_code, country),
-  payments(id, status, provider_order_id, provider_payment_id, amount_paise, method, created_at),
+  payments(id, status, provider_order_id, provider_payment_id, amount_paise, method, captured_at, error_description, created_at),
+  refunds(id, amount_paise, status, reason, provider_refund_id, processed_at, created_at),
   shipments(id, courier_name, tracking_number, tracking_url, status, estimated_delivery_from,
     estimated_delivery_to, shipped_at, delivered_at),
-  order_status_history(id, to_payment_status, to_fulfilment_status, note, created_at)`;
+  order_status_history(id, to_payment_status, to_fulfilment_status, note, created_at),
+  invoices(invoice_number, issued_at)`;
 
 export function createGuestAccessToken() {
   return randomBytes(32).toString("base64url");
@@ -170,7 +213,9 @@ export async function getOrdersForUser(userId: string) {
     .from("orders")
     .select(
       `id, order_number, placed_at, payment_status, fulfilment_status, total_paise,
-       order_items(quantity)`,
+       cancellation_request_status,
+       order_items(quantity),
+       invoices(invoice_number)`,
     )
     .eq("user_id", userId)
     .order("placed_at", { ascending: false })
@@ -184,6 +229,8 @@ export async function getOrdersForUser(userId: string) {
     payment_status: PaymentStatus;
     fulfilment_status: FulfilmentStatus;
     total_paise: number;
+    cancellation_request_status: "requested" | "approved" | "rejected" | null;
     order_items: Array<{ quantity: number }>;
+    invoices: { invoice_number: string } | Array<{ invoice_number: string }> | null;
   }>;
 }

@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentProfile } from "@/lib/supabase/auth";
-import { createAuthClient } from "@/lib/supabase/auth";
+import { getCurrentProfile, createAuthClient } from "@/lib/supabase/auth";
+import { createAdminClient } from "@/lib/supabase/public";
 import { env, razorpayConfigured } from "@/lib/env";
 import { executeAdminRefund } from "@/lib/payments/refunds";
-import { sendTransactionalEmail } from "@/lib/notifications/email";
-import { absoluteUrl, formatINR } from "@/lib/utils";
+import type { NotificationTemplate } from "@/lib/notifications/email";
+import { processPendingLowStockAlerts } from "@/lib/notifications/inventory-alerts";
+import { sendOrderEventEmail } from "@/lib/notifications/order-emails";
 import {
   couponDiscountValue,
   isSafeLocalAssetPath,
@@ -178,6 +179,22 @@ export async function updateProductAction(formData: FormData) {
   const { error } = await supabase.from("products").update(patch).eq("id", id);
   if (error) redirect(`/admin/products/${id}?error=save_failed`);
 
+  const englishName = str(formData, "englishName");
+  const hindiName = str(formData, "hindiName");
+  if (englishName || hindiName) {
+    const { data: prodRow } = await supabase
+      .from("products")
+      .select("fragrance_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (prodRow?.fragrance_id) {
+      const fragrancePatch: Record<string, string> = {};
+      if (englishName) fragrancePatch.english_name = englishName.slice(0, 120);
+      if (hindiName) fragrancePatch.hindi_name = hindiName.slice(0, 120);
+      await supabase.from("fragrances").update(fragrancePatch).eq("id", prodRow.fragrance_id);
+    }
+  }
+
   await audit(supabase, "product.updated", "product", id, {
     status,
     featured: patch.featured,
@@ -263,44 +280,197 @@ export async function updateVariantAction(formData: FormData) {
   redirect(`/admin/products/${productId}?saved=variant`);
 }
 
+const manualInventoryReasons = [
+  "restock",
+  "adjustment",
+  "correction",
+  "damage",
+  "return",
+] as const;
+
 export async function adjustStockAction(formData: FormData) {
   const { supabase } = await requireStaffClient();
   const productId = str(formData, "productId");
   const variantId = str(formData, "variantId");
+  const mode = str(formData, "mode") === "set" ? "set" : "delta";
   const delta = int(formData, "delta");
-  const note = str(formData, "note") || null;
-  const returnTo = str(formData, "returnTo") === "/admin/inventory"
+  const targetStock = int(formData, "targetStock", -1);
+  const rawReason = str(formData, "reason");
+  const note = str(formData, "note");
+  const returnTo = str(formData, "returnTo").startsWith("/admin/inventory")
     ? "/admin/inventory"
     : `/admin/products/${productId}`;
 
-  if (!variantId || !isUuid(variantId) || delta === 0) {
+  if (!variantId || !isUuid(variantId)) {
     redirect(`${returnTo}?error=invalid_adjustment`);
   }
 
-  const { error } = await supabase.rpc("admin_adjust_stock", {
-    p_variant_id: variantId,
-    p_delta: delta,
-    p_reason: delta > 0 ? "restock" : "adjustment",
-    p_note: note,
-  });
-
-  if (error) {
-    const msg = error.message || "";
-    if (msg.includes("VARIANT_NOT_FOUND")) {
-      redirect(`${returnTo}?error=variant_not_found`);
-    }
-    if (msg.includes("STOCK_BELOW_RESERVED") || msg.includes("NEGATIVE_STOCK")) {
-      redirect(`${returnTo}?error=stock_below_reserved`);
-    }
-    redirect(`${returnTo}?error=stock_update_failed`);
+  if (!note || note.trim().length < 3) {
+    redirect(`${returnTo}?error=reason_required`);
   }
+
+  if (mode === "set") {
+    if (!Number.isInteger(targetStock) || targetStock < 0) {
+      redirect(`${returnTo}?error=invalid_adjustment`);
+    }
+    const reason = (manualInventoryReasons as readonly string[]).includes(rawReason)
+      ? rawReason
+      : "correction";
+    const { error } = await supabase.rpc("admin_set_stock_level", {
+      p_variant_id: variantId,
+      p_target_stock: targetStock,
+      p_reason: reason,
+      p_note: note.trim(),
+    });
+    if (error) {
+      const msg = error.message || "";
+      if (msg.includes("ADJUSTMENT_REASON_REQUIRED")) redirect(`${returnTo}?error=reason_required`);
+      if (msg.includes("VARIANT_NOT_FOUND")) redirect(`${returnTo}?error=variant_not_found`);
+      if (msg.includes("STOCK_BELOW_RESERVED") || msg.includes("NEGATIVE_STOCK")) {
+        redirect(`${returnTo}?error=stock_below_reserved`);
+      }
+      redirect(`${returnTo}?error=stock_update_failed`);
+    }
+  } else {
+    if (delta === 0) {
+      redirect(`${returnTo}?error=invalid_adjustment`);
+    }
+    const reason = (manualInventoryReasons as readonly string[]).includes(rawReason)
+      ? rawReason
+      : delta > 0
+        ? "restock"
+        : "adjustment";
+
+    const { error } = await supabase.rpc("admin_adjust_stock", {
+      p_variant_id: variantId,
+      p_delta: delta,
+      p_reason: reason,
+      p_note: note.trim(),
+    });
+
+    if (error) {
+      const msg = error.message || "";
+      if (msg.includes("ADJUSTMENT_REASON_REQUIRED")) redirect(`${returnTo}?error=reason_required`);
+      if (msg.includes("VARIANT_NOT_FOUND")) redirect(`${returnTo}?error=variant_not_found`);
+      if (msg.includes("STOCK_BELOW_RESERVED") || msg.includes("NEGATIVE_STOCK")) {
+        redirect(`${returnTo}?error=stock_below_reserved`);
+      }
+      redirect(`${returnTo}?error=stock_update_failed`);
+    }
+  }
+
+  await processPendingLowStockAlerts().catch(() => {});
 
   revalidatePath(`/admin/products/${productId}`);
   revalidatePath("/admin/inventory");
+  revalidatePath("/admin");
   revalidatePath("/fragrances");
   revalidatePath("/");
   revalidatePath("/products/[slug]", "page");
   redirect(`${returnTo}?saved=stock`);
+}
+
+export async function updateVariantInventorySettingsAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const variantId = str(formData, "variantId");
+  const threshold = int(formData, "lowStockThreshold", -1);
+  const costRaw = str(formData, "costRupees");
+  const costPaise = costRaw ? rupeesToPaise(costRaw) : null;
+
+  if (!variantId || !isUuid(variantId) || threshold < 0) {
+    redirect("/admin/inventory?error=invalid_settings");
+  }
+  if (costRaw && (costPaise === null || costPaise < 0)) {
+    redirect("/admin/inventory?error=invalid_cost");
+  }
+
+  const { error } = await supabase.rpc("admin_update_variant_inventory_settings", {
+    p_variant_id: variantId,
+    p_low_stock_threshold: threshold,
+    p_cost_paise: costPaise,
+  });
+
+  if (error) {
+    redirect("/admin/inventory?error=settings_update_failed");
+  }
+
+  await processPendingLowStockAlerts().catch(() => {});
+
+  revalidatePath("/admin/inventory");
+  revalidatePath("/admin");
+  redirect("/admin/inventory?saved=settings");
+}
+
+export async function acknowledgeLowStockAlertAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const alertId = str(formData, "alertId");
+  if (!alertId || !isUuid(alertId)) {
+    redirect("/admin/inventory?error=invalid_alert");
+  }
+
+  const { error } = await supabase.rpc("admin_acknowledge_low_stock_alert", {
+    p_alert_id: alertId,
+  });
+  if (error) {
+    redirect("/admin/inventory?error=alert_ack_failed");
+  }
+
+  revalidatePath("/admin/inventory");
+  revalidatePath("/admin");
+  redirect("/admin/inventory?saved=alert_acknowledged");
+}
+
+export async function retryLowStockAlertEmailsAction() {
+  await requireStaffClient();
+  const result = await processPendingLowStockAlerts({ includeFailed: true });
+  revalidatePath("/admin/inventory");
+  if (result.notConfigured > 0 && result.sent === 0) {
+    redirect("/admin/inventory?saved=alerts_email_not_configured");
+  }
+  redirect("/admin/inventory?saved=alerts_retried");
+}
+
+export async function restockReturnedItemAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const orderId = str(formData, "orderId");
+  const orderNumber = str(formData, "orderNumber");
+  const variantId = str(formData, "variantId");
+  const quantity = int(formData, "quantity", 0);
+  const note = str(formData, "note");
+  const returnTo = orderNumber ? `/admin/orders/${encodeURIComponent(orderNumber)}` : "/admin/inventory";
+
+  if (!orderId || !isUuid(orderId) || !variantId || !isUuid(variantId) || quantity <= 0) {
+    redirect(`${returnTo}?error=invalid_restock`);
+  }
+  if (!note || note.trim().length < 3) {
+    redirect(`${returnTo}?error=reason_required`);
+  }
+
+  const { error } = await supabase.rpc("admin_restock_returned_item", {
+    p_order_id: orderId,
+    p_variant_id: variantId,
+    p_quantity: quantity,
+    p_note: note.trim(),
+  });
+
+  if (error) {
+    const msg = error.message || "";
+    if (msg.includes("RESTOCK_EXCEEDS_RETURNED_QTY")) {
+      redirect(`${returnTo}?error=restock_exceeds_returned`);
+    }
+    if (msg.includes("ORDER_NOT_RETURNED")) {
+      redirect(`${returnTo}?error=order_not_returned`);
+    }
+    redirect(`${returnTo}?error=restock_failed`);
+  }
+
+  await processPendingLowStockAlerts().catch(() => {});
+
+  revalidatePath(returnTo);
+  revalidatePath("/admin/inventory");
+  revalidatePath("/fragrances");
+  revalidatePath("/");
+  redirect(`${returnTo}?saved=return_restocked`);
 }
 
 export async function bulkConfigureProductsAction(formData: FormData) {
@@ -506,8 +676,10 @@ export async function updateOrderAction(formData: FormData) {
   const courierName = str(formData, "courierName");
   const trackingNumber = str(formData, "trackingNumber");
   const trackingUrl = str(formData, "trackingUrl");
+  const estimatedFrom = str(formData, "estimatedDeliveryFrom") || null;
+  const estimatedTo = str(formData, "estimatedDeliveryTo") || null;
 
-  if (courierName || trackingNumber || trackingUrl) {
+  if (courierName || trackingNumber || trackingUrl || estimatedFrom || estimatedTo) {
     const shipmentStatus =
       fulfilment === "delivered"
         ? "delivered"
@@ -520,6 +692,8 @@ export async function updateOrderAction(formData: FormData) {
       p_tracking_number: trackingNumber || null,
       p_tracking_url: trackingUrl || null,
       p_status: shipmentStatus,
+      p_estimated_from: estimatedFrom,
+      p_estimated_to: estimatedTo,
     });
     if (shipmentError) {
       const code = shipmentError.message.includes("INVALID_TRACKING_URL")
@@ -527,6 +701,20 @@ export async function updateOrderAction(formData: FormData) {
         : "shipment_update_failed";
       redirect(`/admin/orders/${orderNumber}?error=${code}`);
     }
+  }
+
+  if (fulfilment === "shipped" || fulfilment === "delivered") {
+    const template = fulfilment === "shipped" ? "shipment_confirmation" : "delivery_confirmation";
+    await sendOrderEventEmail({
+      admin: createAdminClient(),
+      orderId,
+      eventKey: `${template}:${orderId}`,
+      template,
+    }).catch((emailError) => {
+      console.error(`[admin/order] ${template} email failed`, {
+        message: emailError instanceof Error ? emailError.message : "unknown",
+      });
+    });
   }
 
   revalidatePath("/admin/orders");
@@ -604,6 +792,7 @@ export async function updateSettingsAction(formData: FormData) {
   const taxConfig = parseTaxConfig({
     existing: current?.tax_config,
     defaultRatePercent: str(formData, "defaultTaxRatePercent"),
+    sellerState: str(formData, "sellerState"),
   });
 
   const socialLinks = parseSocialLinks({
@@ -1308,26 +1497,55 @@ export async function cancelOrderAction(formData: FormData) {
     redirect(`/admin/orders/${orderNumber}?error=${reasonCode}`);
   }
 
-  const { data: cancelledOrder } = await supabase
-    .from("orders")
-    .select("order_number, customer_name, email")
-    .eq("id", orderId)
-    .maybeSingle();
+  await sendOrderEventEmail({
+    admin: createAdminClient(),
+    orderId,
+    eventKey: `cancellation:${orderId}`,
+    template: "cancellation",
+    extra: { cancellationReason: reason },
+  }).catch((emailError) => {
+    console.error("[admin/cancel] Cancellation email failed", {
+      message: emailError instanceof Error ? emailError.message : "unknown",
+    });
+  });
 
-  if (cancelledOrder?.email) {
-    await sendTransactionalEmail({
-      to: cancelledOrder.email,
-      subject: `Order cancelled — ${cancelledOrder.order_number}`,
-      heading: "Your order has been cancelled.",
-      paragraphs: [
-        `Hello ${cancelledOrder.customer_name}, order ${cancelledOrder.order_number} has been cancelled. No payment was captured for this order.`,
-        "If you have any questions, reply to this email and our team will help.",
-      ],
-      reference: cancelledOrder.order_number,
-      ctaLabel: "Contact support",
-      ctaHref: absoluteUrl("/contact"),
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderNumber}`);
+  revalidatePath("/account/orders");
+  redirect(`/admin/orders/${orderNumber}?saved=cancelled`);
+}
+
+export async function resolveCancellationRequestAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const orderId = str(formData, "orderId");
+  const orderNumber = str(formData, "orderNumber");
+  const decision = str(formData, "decision");
+  const note = str(formData, "note") || null;
+  if (!orderId || (decision !== "approved" && decision !== "rejected")) {
+    redirect(`/admin/orders/${orderNumber || ""}?error=order_update_failed`);
+  }
+
+  const { error } = await supabase.rpc("admin_resolve_cancellation_request", {
+    p_order_id: orderId,
+    p_decision: decision,
+    p_note: note,
+  });
+  if (error) {
+    const reason = error.message.includes("REFUND_REQUIRED_BEFORE_CANCEL")
+      ? "paid_order_not_cancellable"
+      : "order_cancel_failed";
+    redirect(`/admin/orders/${orderNumber}?error=${reason}`);
+  }
+
+  if (decision === "approved") {
+    await sendOrderEventEmail({
+      admin: createAdminClient(),
+      orderId,
+      eventKey: `cancellation:${orderId}`,
+      template: "cancellation",
+      extra: { cancellationReason: note },
     }).catch((emailError) => {
-      console.error("[admin/cancel] Cancellation email failed", {
+      console.error("[admin/resolve_cancellation] Cancellation email failed", {
         message: emailError instanceof Error ? emailError.message : "unknown",
       });
     });
@@ -1336,7 +1554,9 @@ export async function cancelOrderAction(formData: FormData) {
   revalidatePath("/admin/orders");
   revalidatePath(`/admin/orders/${orderNumber}`);
   revalidatePath("/account/orders");
-  redirect(`/admin/orders/${orderNumber}?saved=cancelled`);
+  redirect(
+    `/admin/orders/${orderNumber}?saved=${decision === "approved" ? "cancelled" : "cancellation_rejected"}`,
+  );
 }
 
 export async function refundOrderAction(formData: FormData) {
@@ -1394,32 +1614,23 @@ export async function refundOrderAction(formData: FormData) {
   }
 
   const refundStatus = result.operationState === "processed" ? "processed" : "processing";
+  const refundTemplate = refundStatus === "processed" ? "refund_completed" : "refund_initiated";
+  const refundRef = result.providerRefundId || result.refundId || orderId;
 
-  const { data: refundedOrder } = await supabase
-    .from("orders")
-    .select("customer_name, email")
-    .eq("id", orderId)
-    .maybeSingle();
-
-  if (refundedOrder?.email) {
-    await sendTransactionalEmail({
-      to: refundedOrder.email,
-      subject: `Refund ${refundStatus === "processed" ? "confirmed" : "initiated"} — ${orderNumber}`,
-      heading:
-        refundStatus === "processed" ? "Your refund is confirmed." : "Your refund has been initiated.",
-      paragraphs: [
-        `Hello ${refundedOrder.customer_name}, we have ${refundStatus === "processed" ? "processed" : "initiated"} a refund of ${formatINR(amount)} for order ${orderNumber}.`,
-        "The amount will return to your original payment method once your bank or card issuer completes processing.",
-      ],
-      reference: orderNumber,
-      ctaLabel: "Contact support",
-      ctaHref: absoluteUrl("/contact"),
-    }).catch((emailError) => {
-      console.error("[admin/refund] Refund email failed", {
-        message: emailError instanceof Error ? emailError.message : "unknown",
-      });
+  await sendOrderEventEmail({
+    admin: createAdminClient(),
+    orderId,
+    eventKey: `${refundTemplate}:${refundRef}`,
+    template: refundTemplate,
+    extra: {
+      refundAmountPaise: amount,
+      refundReference: refundRef,
+    },
+  }).catch((emailError) => {
+    console.error("[admin/refund] Refund email failed", {
+      message: emailError instanceof Error ? emailError.message : "unknown",
     });
-  }
+  });
 
   revalidatePath("/admin/orders");
   revalidatePath(`/admin/orders/${orderNumber}`);
@@ -1492,4 +1703,48 @@ export async function updateCustomerRoleAction(formData: FormData) {
   await audit(supabase, `role.${mode}`, "user", userId, { role });
   revalidatePath("/admin/customers");
   redirect(`/admin/customers?saved=${mode === "grant" ? "role_granted" : "role_revoked"}`);
+}
+
+export async function retryNotificationAction(formData: FormData) {
+  await requireStaffClient();
+  const notificationId = str(formData, "notificationId");
+  const rawReturnTo = str(formData, "returnTo");
+  const returnTo =
+    rawReturnTo.startsWith("/admin") && !rawReturnTo.startsWith("//")
+      ? rawReturnTo
+      : "/admin/payments";
+  if (!notificationId || !isUuid(notificationId)) {
+    redirect(`${returnTo}?error=invalid_notification`);
+  }
+
+  const admin = createAdminClient();
+  const { data: row } = await admin
+    .from("notification_logs")
+    .select("id, event_key, template, order_id, metadata")
+    .eq("id", notificationId)
+    .maybeSingle();
+
+  if (!row || !row.order_id) {
+    redirect(`${returnTo}?error=notification_retry_unavailable`);
+  }
+
+  const meta = (row.metadata ?? {}) as Record<string, unknown>;
+  const result = await sendOrderEventEmail({
+    admin,
+    orderId: row.order_id,
+    eventKey: row.event_key,
+    template: row.template as NotificationTemplate,
+    extra: {
+      refundAmountPaise:
+        typeof meta.refundAmountPaise === "number" ? meta.refundAmountPaise : null,
+      refundReference: typeof meta.refundReference === "string" ? meta.refundReference : null,
+      forceRetry: true,
+    },
+  });
+
+  revalidatePath("/admin/payments");
+  if (!result.sent) {
+    redirect(`${returnTo}?error=${result.reason || "notification_retry_failed"}`);
+  }
+  redirect(`${returnTo}?saved=notification_retried`);
 }

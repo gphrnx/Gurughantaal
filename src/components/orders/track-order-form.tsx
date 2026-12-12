@@ -44,6 +44,21 @@ const paymentLabels: Record<PaymentStatus, string> = {
   refunded: "Refunded",
 };
 
+const trackTimelineSteps: Array<{ label: string }> = [
+  { label: "Confirmed" },
+  { label: "Preparing" },
+  { label: "Shipped" },
+  { label: "Delivered" },
+];
+
+function getTrackActiveStep(status: FulfilmentStatus) {
+  if (status === "cancelled" || status === "returned") return -1;
+  if (status === "delivered") return 3;
+  if (status === "shipped") return 2;
+  if (status === "processing" || status === "packed") return 1;
+  return 0;
+}
+
 export function TrackOrderForm() {
   const [orderNumber, setOrderNumber] = useState("");
   const [email, setEmail] = useState("");
@@ -141,6 +156,28 @@ export function TrackOrderForm() {
               </div>
             </dl>
 
+            {order.fulfilmentStatus !== "cancelled" && order.fulfilmentStatus !== "returned" && (
+              <ol className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {trackTimelineSteps.map((step, index) => {
+                  const complete = index <= getTrackActiveStep(order.fulfilmentStatus);
+                  return (
+                    <li key={step.label} className="flex items-center gap-2 rounded-lg bg-white/50 px-2.5 py-2">
+                      <span
+                        className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold ${
+                          complete ? "bg-[#2f6b4f] text-white" : "bg-[#e9d8b5] text-[#7b6a4e]"
+                        }`}
+                      >
+                        {complete ? "✓" : index + 1}
+                      </span>
+                      <span className={`text-xs ${complete ? "font-semibold text-[#061322]" : "text-[#7b745f]"}`}>
+                        {step.label}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+
             {order.shipment ? (
               <div className="mt-4 rounded-lg border border-[#c99a42]/30 bg-[#fff9ec] p-4 text-sm leading-6 text-[#5c5548]">
                 <p className="flex items-center gap-2 font-semibold text-[#061322]">
@@ -148,6 +185,23 @@ export function TrackOrderForm() {
                   {order.shipment.courierName || "Courier"}
                 </p>
                 {order.shipment.trackingNumber && <p className="mt-1 text-xs">Tracking: {order.shipment.trackingNumber}</p>}
+                {(order.shipment.estimatedDeliveryFrom || order.shipment.estimatedDeliveryTo) && (
+                  <p className="mt-1 text-xs text-[#6b5f4c]">
+                    Estimated delivery:{" "}
+                    {order.shipment.estimatedDeliveryFrom ? formatDate(order.shipment.estimatedDeliveryFrom) : "—"}
+                    {order.shipment.estimatedDeliveryTo ? ` – ${formatDate(order.shipment.estimatedDeliveryTo)}` : ""}
+                  </p>
+                )}
+                {order.shipment.shippedAt && (
+                  <p className="mt-0.5 text-xs text-[#6b5f4c]">
+                    Shipped {formatDate(order.shipment.shippedAt, true)}
+                  </p>
+                )}
+                {order.shipment.deliveredAt && (
+                  <p className="mt-0.5 text-xs font-medium text-[#285b43]">
+                    Delivered {formatDate(order.shipment.deliveredAt, true)}
+                  </p>
+                )}
                 {order.shipment.trackingUrl && (
                   <a href={order.shipment.trackingUrl} target="_blank" rel="noreferrer" className="link-gold mt-1 inline-block text-xs">
                     Open tracking page

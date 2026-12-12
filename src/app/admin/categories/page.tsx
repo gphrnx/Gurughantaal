@@ -1,4 +1,5 @@
 import { FolderTree, Plus, Save, Trash2 } from "lucide-react";
+import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { createAuthClient, getCurrentProfile } from "@/lib/supabase/auth";
 import { formatDate } from "@/lib/utils";
 import {
@@ -161,12 +162,12 @@ export default async function AdminCategoriesPage({ searchParams }: { searchPara
               {context.isSuperAdmin && (
                 <form action={deleteCategoryAction} className="mt-2 border-t border-[#b98b43]/20 pt-2">
                   <input type="hidden" name="id" value={category.id} />
-                  <button
-                    type="submit"
+                  <ConfirmSubmitButton
+                    confirmMessage={`Delete category "${category.name}"? Products will keep their history and become uncategorised.`}
                     className="inline-flex items-center gap-1 text-[0.68rem] font-semibold text-[#8b322b] hover:text-[#5f1f1a]"
                   >
                     <Trash2 size={12} /> Delete category
-                  </button>
+                  </ConfirmSubmitButton>
                   {(counts.get(category.id) ?? 0) > 0 && (
                     <span className="ml-2 text-[0.62rem] text-[#857b6a]">
                       Products keep their history and become uncategorised.

@@ -74,6 +74,9 @@ export default async function AccountOrdersPage() {
                       {statusLabels[order.payment_status] || order.payment_status}
                     </span>
                     <span className="badge badge-gold">{statusLabels[order.fulfilment_status] || order.fulfilment_status}</span>
+                    {order.cancellation_request_status === "requested" && order.fulfilment_status !== "cancelled" && (
+                      <span className="badge badge-danger">Cancellation requested</span>
+                    )}
                   </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-[#b98b43]/18 pt-3">

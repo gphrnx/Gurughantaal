@@ -20,7 +20,9 @@ export async function GET(
   }
 
   const { orderNumber } = await params;
-  const token = new URL(request.url).searchParams.get("token");
+  const url = new URL(request.url);
+  const token = url.searchParams.get("token");
+  const inline = url.searchParams.get("inline") === "1" || url.searchParams.get("disposition") === "inline";
 
   const [auth, profileContext] = await Promise.all([createAuthClient(), getCurrentProfile()]);
   const {
@@ -37,7 +39,7 @@ export async function GET(
       .select(
         `id, order_number, user_id, customer_name, email, phone, payment_status,
          fulfilment_status, reconciliation_required, subtotal_paise, discount_paise, tax_paise, shipping_paise, total_paise,
-         coupon_code, customer_note, placed_at, paid_at, cancelled_at, reservation_expires_at,
+         coupon_code, customer_note, billing_address, placed_at, paid_at, cancelled_at, reservation_expires_at,
          order_items(id, product_name, hindi_name, sku, variant_label, product_type, image_url,
            quantity, unit_price_paise, mrp_paise, tax_paise, line_total_paise),
          order_addresses(full_name, phone, email, line1, line2, landmark, city, state, postal_code, country),
@@ -113,6 +115,17 @@ export async function GET(
           country: address.country,
         }
       : null,
+    billingAddress: order.billing_address
+      ? {
+          fullName: order.billing_address.fullName,
+          line1: order.billing_address.line1,
+          line2: order.billing_address.line2 ?? null,
+          city: order.billing_address.city,
+          state: order.billing_address.state,
+          postalCode: order.billing_address.postalCode,
+          country: order.billing_address.country,
+        }
+      : null,
     items: (order.order_items ?? []).map((item) => ({
       productName: item.product_name,
       variantLabel: item.variant_label,
@@ -123,11 +136,12 @@ export async function GET(
     })),
   });
 
+  const disposition = inline ? "inline" : "attachment";
   return new NextResponse(Buffer.from(pdfBytes), {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="Gurughantaal-Receipt-${order.order_number}.pdf"`,
+      "Content-Disposition": `${disposition}; filename="Gurughantaal-Receipt-${order.order_number}.pdf"`,
       "Cache-Control": "private, no-store, max-age=0",
     },
   });

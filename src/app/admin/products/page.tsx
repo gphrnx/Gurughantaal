@@ -134,7 +134,69 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
           </p>
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec]">
+        <>
+          <div className="mt-4 space-y-3 md:hidden">
+            {products.map((product) => {
+              const fragrance = Array.isArray(product.fragrances)
+                ? product.fragrances[0]
+                : product.fragrances;
+              const activeVariants = product.product_variants.filter((variant) => variant.active);
+              const prices = activeVariants.map((variant) => Number(variant.price_paise)).filter((price) => price > 0);
+              const stock = activeVariants.reduce(
+                (sum, variant) =>
+                  sum + Math.max(0, Number(variant.stock_available) - Number(variant.stock_reserved)),
+                0,
+              );
+              return (
+                <article key={product.id} className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#061322]">{fragrance?.english_name || product.slug}</p>
+                      <p className="truncate text-[0.7rem] text-[#7b745f]">
+                        {fragrance?.hindi_name} · {product.product_type || "format pending"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className={`badge ${statusStyles[product.status] || "badge-gold"}`}>
+                        {product.status}
+                      </span>
+                      {product.featured && <span className="badge badge-dark">Featured</span>}
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c5548]">
+                    <span>{activeVariants.length} active · {stock} sellable</span>
+                    <span className="font-semibold text-[#061322]">
+                      {prices.length ? formatINR(Math.min(...prices)) : "—"}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[#b98b43]/18 pt-2.5">
+                    <Link href={`/admin/products/${product.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-[#7a561d]">
+                      <Pencil size={13} /> Edit
+                    </Link>
+                    <Link href={`/products/${product.slug}`} target="_blank" className="inline-flex items-center gap-1 text-xs font-semibold text-[#6f5a36]">
+                      <Eye size={13} /> View
+                    </Link>
+                    <form action={toggleFeaturedAction}>
+                      <input type="hidden" name="id" value={product.id} />
+                      <input type="hidden" name="featured" value={product.featured ? "false" : "true"} />
+                      <button type="submit" className="text-xs font-semibold text-[#6f5a36]">
+                        {product.featured ? "Unfeature" : "Feature"}
+                      </button>
+                    </form>
+                    <form action={setProductStatusAction} className="ml-auto">
+                      <input type="hidden" name="id" value={product.id} />
+                      <input type="hidden" name="status" value={product.status === "published" ? "draft" : "published"} />
+                      <button type="submit" className="text-xs font-semibold text-[#8b631f]">
+                        {product.status === "published" ? "Unpublish" : "Publish"}
+                      </button>
+                    </form>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 hidden overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] md:block">
           <table className="w-full min-w-[860px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-[#b98b43]/25 text-[0.66rem] uppercase tracking-wider text-[#7b745f]">
@@ -217,6 +279,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

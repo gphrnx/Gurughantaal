@@ -1,5 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/public";
+import { sendOrderEventEmail } from "@/lib/notifications/order-emails";
+import { processPendingLowStockAlerts } from "@/lib/notifications/inventory-alerts";
 import {
   fetchRazorpayOrderPayments,
   fetchRazorpayOrdersByReceipt,
@@ -152,7 +154,7 @@ export async function runPaymentReconciliation({
       );
 
       for (const cap of capturedPayments) {
-        const { error: capErr } = await admin.rpc("mark_payment_captured", {
+        const { data: capData, error: capErr } = await admin.rpc("mark_payment_captured", {
           p_provider_order_id: providerOrderId,
           p_provider_payment_id: cap.id,
           p_amount_paise: Number(cap.amount),
@@ -169,6 +171,16 @@ export async function runPaymentReconciliation({
         });
         if (!capErr) {
           report.paymentsCaptured += 1;
+          void processPendingLowStockAlerts().catch(() => {});
+          const capResult = capData as { confirmed?: boolean; reconciliation_required?: boolean } | null;
+          if (capResult?.confirmed && !capResult?.reconciliation_required) {
+            void sendOrderEventEmail({
+              admin,
+              orderId: candidate.order_id,
+              eventKey: `order_confirmation:${candidate.order_id}`,
+              template: "order_confirmation",
+            }).catch(() => {});
+          }
         }
       }
     } catch (err) {

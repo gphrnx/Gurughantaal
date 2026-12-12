@@ -1,10 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Ban, MapPin, Package, ReceiptText, RotateCcw, Truck } from "lucide-react";
+import { ArrowLeft, Ban, Clock3, FileText, History, MapPin, Package, ReceiptText, RotateCcw, Truck } from "lucide-react";
+import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { createAuthClient, getCurrentProfile } from "@/lib/supabase/auth";
+import { createAdminClient } from "@/lib/supabase/public";
 import { razorpayConfigured } from "@/lib/env";
 import { formatDate, formatINR } from "@/lib/utils";
-import { cancelOrderAction, refundOrderAction, updateOrderAction } from "../../actions";
+import {
+  cancelOrderAction,
+  refundOrderAction,
+  resolveCancellationRequestAction,
+  restockReturnedItemAction,
+  updateOrderAction,
+} from "../../actions";
 
 export const metadata = { title: "Order detail" };
 
@@ -30,11 +38,30 @@ type AdminOrder = {
   total_paise: number;
   coupon_code: string | null;
   customer_note: string | null;
+  billing_address: {
+    fullName: string;
+    phone: string;
+    email: string;
+    line1: string;
+    line2?: string | null;
+    landmark?: string | null;
+    city: string;
+    state: string;
+    postalCode: string;
+    country: string;
+  } | null;
   placed_at: string;
   paid_at: string | null;
+  cancelled_at: string | null;
+  cancellation_source: string | null;
+  cancellation_requested_at: string | null;
+  cancellation_reason: string | null;
+  cancellation_request_status: "requested" | "approved" | "rejected" | null;
+  cancellation_reviewed_at: string | null;
   reservation_expires_at: string | null;
   order_items: Array<{
     id: string;
+    variant_id: string;
     product_name: string;
     hindi_name: string;
     variant_label: string;
@@ -76,6 +103,10 @@ type AdminOrder = {
     method: string | null;
     captured_at: string | null;
     created_at: string;
+    signature_verified?: boolean;
+    signature_verified_at?: string | null;
+    error_code?: string | null;
+    error_description?: string | null;
     initiation_status?: string | null;
     is_primary_capture?: boolean;
     allocation_status?: string | null;
@@ -86,9 +117,21 @@ type AdminOrder = {
     tracking_number: string | null;
     tracking_url: string | null;
     status: string;
+    estimated_delivery_from: string | null;
+    estimated_delivery_to: string | null;
     shipped_at: string | null;
     delivered_at: string | null;
   }>;
+  invoices:
+    | {
+        invoice_number: string;
+        issued_at: string;
+      }
+    | Array<{
+        invoice_number: string;
+        issued_at: string;
+      }>
+    | null;
   order_status_history: Array<{
     id: string;
     to_payment_status: string | null;
@@ -121,6 +164,25 @@ const fulfilmentOptions = [
   ["returned", "Returned"],
 ] as const;
 
+const fulfilmentOrder: Record<string, number> = {
+  pending_confirmation: 0,
+  confirmed: 1,
+  processing: 2,
+  packed: 3,
+  shipped: 4,
+  delivered: 5,
+  returned: 6,
+};
+
+function isValidFulfilmentOption(current: string, candidate: string): boolean {
+  if (current === candidate) return true;
+  if (current === "cancelled" || current === "returned") return false;
+  if (current === "delivered") return candidate === "returned";
+  const curIdx = fulfilmentOrder[current] ?? 0;
+  const candIdx = fulfilmentOrder[candidate] ?? 0;
+  return candIdx >= curIdx;
+}
+
 export default async function AdminOrderDetailPage({ params, searchParams }: PageProps) {
   const [{ orderNumber }, query] = await Promise.all([params, searchParams]);
   const [supabase, context] = await Promise.all([createAuthClient(), getCurrentProfile()]);
@@ -132,12 +194,15 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
       `id, order_number, customer_name, email, phone, payment_status, fulfilment_status,
        reconciliation_required, reconciliation_reason,
        subtotal_paise, discount_paise, tax_paise, shipping_paise, total_paise, coupon_code,
-       customer_note, placed_at, paid_at, reservation_expires_at,
-       order_items(id, product_name, hindi_name, variant_label, sku, quantity, unit_price_paise, line_total_paise),
+       customer_note, billing_address, placed_at, paid_at, cancelled_at, cancellation_source,
+       cancellation_requested_at, cancellation_reason, cancellation_request_status, cancellation_reviewed_at,
+       reservation_expires_at,
+       order_items(id, variant_id, product_name, hindi_name, variant_label, sku, quantity, unit_price_paise, line_total_paise),
        order_addresses(full_name, phone, line1, line2, landmark, city, state, postal_code, country),
-       payments(id, status, provider_order_id, provider_payment_id, amount_paise, method, captured_at, created_at, initiation_status, is_primary_capture, allocation_status),
-       shipments(id, courier_name, tracking_number, tracking_url, status, shipped_at, delivered_at),
+       payments(id, status, provider_order_id, provider_payment_id, amount_paise, method, captured_at, created_at, signature_verified, signature_verified_at, error_code, error_description, initiation_status, is_primary_capture, allocation_status),
+       shipments(id, courier_name, tracking_number, tracking_url, status, estimated_delivery_from, estimated_delivery_to, shipped_at, delivered_at),
        order_status_history(id, to_payment_status, to_fulfilment_status, note, created_at),
+       invoices(invoice_number, issued_at),
        refunds(id, payment_id, amount_paise, status, operation_state, reconciliation_required, reconciliation_reason, reason, provider_refund_id, processed_at, created_at)`,
     )
     .eq("order_number", orderNumber)
@@ -145,8 +210,65 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
 
   if (!data) notFound();
   const order = data as unknown as AdminOrder;
+  const adminClient = context?.isAdmin ? createAdminClient() : null;
+  const providerOrderIds = order.payments
+    .map((p) => p.provider_order_id)
+    .filter((id): id is string => Boolean(id));
+  const [{ data: auditRows }, { data: webhookRows }, { data: notificationRows }] = adminClient
+    ? await Promise.all([
+        adminClient
+          .from("audit_logs")
+          .select("id, action, actor_id, before, after, created_at")
+          .eq("entity_type", "order")
+          .eq("entity_id", order.id)
+          .order("created_at", { ascending: false })
+          .limit(50),
+        providerOrderIds.length > 0
+          ? adminClient
+              .from("payment_events")
+              .select("id, event_id, event_type, signature_verified, processing_status, error_message, created_at")
+              .in("provider_order_id", providerOrderIds)
+              .order("created_at", { ascending: false })
+              .limit(30)
+          : Promise.resolve({ data: [] }),
+        adminClient
+          .from("notification_logs")
+          .select("id, template, recipient, status, attempts, last_error, created_at, sent_at")
+          .eq("order_id", order.id)
+          .order("created_at", { ascending: false })
+          .limit(30),
+      ])
+    : [{ data: [] }, { data: [] }, { data: [] }];
+  const webhookEvents = (webhookRows ?? []) as Array<{
+    id: string;
+    event_id: string;
+    event_type: string;
+    signature_verified: boolean;
+    processing_status: string;
+    error_message: string | null;
+    created_at: string;
+  }>;
+  const notificationLogs = (notificationRows ?? []) as Array<{
+    id: string;
+    template: string;
+    recipient: string;
+    status: string;
+    attempts: number;
+    last_error: string | null;
+    created_at: string;
+    sent_at: string | null;
+  }>;
+  const auditLogs = (auditRows ?? []) as Array<{
+    id: string;
+    action: string;
+    actor_id: string | null;
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown> | null;
+    created_at: string;
+  }>;
   const address = Array.isArray(order.order_addresses) ? order.order_addresses[0] : order.order_addresses;
   const shipment = order.shipments?.[0] ?? null;
+  const invoice = Array.isArray(order.invoices) ? order.invoices[0] : order.invoices;
   const refunds = order.refunds ?? [];
   const refundedTotal = refunds
     .filter((refund) => refund.status === "processed")
@@ -155,7 +277,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
     .filter((refund) => ["initiated", "processing", "processed"].includes(refund.status))
     .reduce((sum, refund) => sum + Number(refund.amount_paise), 0);
   const canCancel =
-    !["paid", "partially_refunded", "refunded"].includes(order.payment_status) &&
+    !["paid", "partially_refunded"].includes(order.payment_status) &&
     order.fulfilment_status !== "cancelled";
   const refundablePayments = order.payments
     .filter(
@@ -199,25 +321,42 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
           </span>
           <span className="badge badge-gold">{order.fulfilment_status.replaceAll("_", " ")}</span>
           {["paid", "partially_refunded", "refunded"].includes(order.payment_status) && (
-            <a
-              href={`/api/orders/${encodeURIComponent(order.order_number)}/invoice`}
-              className="btn-outline-dark !min-h-8 !px-3 !py-1 !text-[0.68rem]"
-            >
-              Receipt PDF
-            </a>
+            <>
+              <a
+                href={`/api/orders/${encodeURIComponent(order.order_number)}/invoice?inline=1`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-outline-dark !min-h-8 !px-3 !py-1 !text-[0.68rem]"
+              >
+                View receipt
+              </a>
+              <a
+                href={`/api/orders/${encodeURIComponent(order.order_number)}/invoice`}
+                className="btn-outline-dark !min-h-8 !px-3 !py-1 !text-[0.68rem]"
+              >
+                Receipt PDF
+              </a>
+            </>
           )}
         </div>
       </div>
+      {invoice && (
+        <p className="mt-1.5 text-[0.7rem] text-[#6b5f4c]">
+          Receipt <strong>#{invoice.invoice_number}</strong> · Issued {formatDate(invoice.issued_at, true)}
+        </p>
+      )}
 
       {query.saved && (
         <p className="mt-4 rounded-lg border border-[#2f6b4f]/25 bg-[#2f6b4f]/8 px-3 py-2.5 text-xs text-[#285b43]" role="status">
           {query.saved === "cancelled"
             ? "Order cancelled. Reserved stock and coupon usage were released."
-            : query.saved === "refund"
-              ? "Refund confirmed by Razorpay and recorded against the payment."
-              : query.saved === "refund_processing"
-                ? "Refund initiated with Razorpay. The order status will finalise when the provider confirms it by webhook."
-                : "Fulfilment updated and recorded in the order history."}
+            : query.saved === "cancellation_rejected"
+              ? "Cancellation request marked as declined."
+              : query.saved === "refund"
+                ? "Refund confirmed by Razorpay and recorded against the payment."
+                : query.saved === "refund_processing"
+                  ? "Refund initiated with Razorpay. The order status will finalise when the provider confirms it by webhook."
+                  : "Fulfilment updated and recorded in the order history."}
         </p>
       )}
       {query.error && (
@@ -271,23 +410,48 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
 
           <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
             <h2 className="flex items-center gap-2 font-display text-2xl text-[#061322]">
-              <MapPin size={19} className="text-[#8b631f]" /> Delivery
+              <MapPin size={19} className="text-[#8b631f]" /> Customer &amp; Addresses
             </h2>
-            {address ? (
-              <address className="mt-2 text-[0.8rem] not-italic leading-6 text-[#5c5548]">
-                <span className="font-semibold text-[#061322]">{address.full_name}</span>
-                <br />
-                {address.line1}
-                {address.line2 ? <>, {address.line2}</> : null}
-                {address.landmark ? <>, near {address.landmark}</> : null}
-                <br />
-                {address.city}, {address.state} {address.postal_code}
-                <br />
-                {address.country} · {address.phone}
-              </address>
-            ) : (
-              <p className="mt-2 text-sm text-[#5c5548]">No delivery address recorded.</p>
-            )}
+            <div className={`mt-2 grid gap-4 ${order.billing_address ? "sm:grid-cols-2" : ""}`}>
+              <div>
+                <p className="text-[0.68rem] font-semibold uppercase tracking-wider text-[#7b745f]">
+                  Delivery address
+                </p>
+                {address ? (
+                  <address className="mt-1 text-[0.8rem] not-italic leading-6 text-[#5c5548]">
+                    <span className="font-semibold text-[#061322]">{address.full_name}</span>
+                    <br />
+                    {address.line1}
+                    {address.line2 ? <>, {address.line2}</> : null}
+                    {address.landmark ? <>, near {address.landmark}</> : null}
+                    <br />
+                    {address.city}, {address.state} {address.postal_code}
+                    <br />
+                    {address.country} · {address.phone}
+                  </address>
+                ) : (
+                  <p className="mt-1 text-sm text-[#5c5548]">No delivery address recorded.</p>
+                )}
+              </div>
+              {order.billing_address && (
+                <div>
+                  <p className="flex items-center gap-1 text-[0.68rem] font-semibold uppercase tracking-wider text-[#7b745f]">
+                    <FileText size={12} /> Billing address
+                  </p>
+                  <address className="mt-1 text-[0.8rem] not-italic leading-6 text-[#5c5548]">
+                    <span className="font-semibold text-[#061322]">{order.billing_address.fullName}</span>
+                    <br />
+                    {order.billing_address.line1}
+                    {order.billing_address.line2 ? <>, {order.billing_address.line2}</> : null}
+                    {order.billing_address.landmark ? <>, near {order.billing_address.landmark}</> : null}
+                    <br />
+                    {order.billing_address.city}, {order.billing_address.state} {order.billing_address.postalCode}
+                    <br />
+                    {order.billing_address.country} · {order.billing_address.phone}
+                  </address>
+                </div>
+              )}
+            </div>
             <div className="mt-3 grid gap-1 text-[0.72rem] text-[#6b5f4c] sm:grid-cols-2">
               <p><span className="font-semibold text-[#061322]">Email:</span> {order.email}</p>
               <p><span className="font-semibold text-[#061322]">Phone:</span> {order.phone}</p>
@@ -316,9 +480,127 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
                 ))}
             </ol>
           </section>
+
+          <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
+            <h2 className="flex items-center gap-2 font-display text-2xl text-[#061322]">
+              <History size={18} className="text-[#8b631f]" /> Activity &amp; audit log
+            </h2>
+            {auditLogs.length === 0 ? (
+              <p className="mt-2 text-[0.72rem] text-[#6b5f4c]">No audit entries recorded yet.</p>
+            ) : (
+              <ol className="mt-3 space-y-2">
+                {auditLogs.map((log) => (
+                  <li key={log.id} className="rounded-lg border border-[#b98b43]/18 bg-[#fdf6e8] p-2.5 text-[0.7rem] leading-5 text-[#5c5548]">
+                    <span className="font-semibold text-[#061322]">{log.action}</span>
+                    <span className="text-[#857b6a]"> · {formatDate(log.created_at, true)}</span>
+                    {log.after && Object.keys(log.after).length > 0 && (
+                      <span className="mt-0.5 block font-mono text-[0.64rem] text-[#6b5f4c]">
+                        {JSON.stringify(log.after)}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
+            <h2 className="font-display text-2xl text-[#061322]">Webhook &amp; notification logs</h2>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="text-[0.68rem] font-semibold uppercase tracking-wider text-[#7a561d]">
+                  Razorpay Webhooks
+                </p>
+                {webhookEvents.length === 0 ? (
+                  <p className="mt-1.5 text-[0.72rem] text-[#6b5f4c]">No webhook events yet.</p>
+                ) : (
+                  <ul className="mt-2 space-y-1.5">
+                    {webhookEvents.map((ev) => (
+                      <li key={ev.id} className="rounded-lg border border-[#b98b43]/18 bg-[#fdf6e8] p-2 text-[0.68rem]">
+                        <p className="font-semibold text-[#061322]">
+                          {ev.event_type} · {ev.processing_status}
+                        </p>
+                        <p className="text-[#7b745f]">
+                          Sig: {ev.signature_verified ? "Valid" : "Invalid"} · {formatDate(ev.created_at, true)}
+                        </p>
+                        {ev.error_message && <p className="text-[#8f322b]">{ev.error_message}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <p className="text-[0.68rem] font-semibold uppercase tracking-wider text-[#7a561d]">
+                  Email Notifications
+                </p>
+                {notificationLogs.length === 0 ? (
+                  <p className="mt-1.5 text-[0.72rem] text-[#6b5f4c]">No email logs yet.</p>
+                ) : (
+                  <ul className="mt-2 space-y-1.5">
+                    {notificationLogs.map((n) => (
+                      <li key={n.id} className="rounded-lg border border-[#b98b43]/18 bg-[#fdf6e8] p-2 text-[0.68rem]">
+                        <p className="font-semibold text-[#061322]">
+                          {n.template.replaceAll("_", " ")} · {n.status}
+                        </p>
+                        <p className="text-[#7b745f]">
+                          {n.recipient} · Attempts: {n.attempts} · {formatDate(n.sent_at || n.created_at, true)}
+                        </p>
+                        {n.last_error && <p className="text-[#8f322b]">{n.last_error}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
         </div>
 
         <aside className="space-y-4">
+          {order.cancellation_request_status === "requested" && order.fulfilment_status !== "cancelled" && (
+            <section className="rounded-xl border border-[#b98b43]/50 bg-[#fff3d6] p-4">
+              <h2 className="flex items-center gap-2 font-display text-xl text-[#061322]">
+                <Clock3 size={17} className="text-[#8b631f]" /> Cancellation request
+              </h2>
+              <p className="mt-1 text-[0.7rem] leading-5 text-[#5c5548]">
+                Requested{" "}
+                {order.cancellation_requested_at
+                  ? formatDate(order.cancellation_requested_at, true)
+                  : "recently"}
+                .
+              </p>
+              {order.cancellation_reason && (
+                <p className="mt-1.5 rounded bg-white/70 px-2.5 py-1.5 text-[0.7rem] text-[#061322]">
+                  “{order.cancellation_reason}”
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {canCancel && (
+                  <form action={resolveCancellationRequestAction} className="flex-1">
+                    <input type="hidden" name="orderId" value={order.id} />
+                    <input type="hidden" name="orderNumber" value={order.order_number} />
+                    <input type="hidden" name="decision" value="approved" />
+                    <button type="submit" className="w-full rounded-lg bg-[#8b322b] px-3 py-1.5 text-[0.68rem] font-semibold text-white hover:bg-[#732822]">
+                      Approve &amp; cancel
+                    </button>
+                  </form>
+                )}
+                <form action={resolveCancellationRequestAction} className="flex-1">
+                  <input type="hidden" name="orderId" value={order.id} />
+                  <input type="hidden" name="orderNumber" value={order.order_number} />
+                  <input type="hidden" name="decision" value="rejected" />
+                  <button type="submit" className="w-full rounded-lg border border-[#b98b43]/40 bg-white/70 px-3 py-1.5 text-[0.68rem] font-semibold text-[#5c5548] hover:bg-white">
+                    Decline request
+                  </button>
+                </form>
+              </div>
+              {!canCancel && (
+                <p className="mt-2 text-[0.64rem] leading-4 text-[#6b4d16]">
+                  Issue a full refund below before cancelling this paid order.
+                </p>
+              )}
+            </section>
+          )}
+
           {order.fulfilment_status !== "cancelled" ? (
           <form action={updateOrderAction} className="rounded-xl border border-[#c99a42]/35 bg-[#f7ecd5] p-5">
             <input type="hidden" name="orderId" value={order.id} />
@@ -329,7 +611,13 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
                 <label htmlFor="fulfilment" className="field-label">Status</label>
                 <select id="fulfilment" name="fulfilmentStatus" defaultValue={order.fulfilment_status} className="field">
                   {fulfilmentOptions.map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
+                    <option
+                      key={value}
+                      value={value}
+                      disabled={!isValidFulfilmentOption(order.fulfilment_status, value)}
+                    >
+                      {label}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -345,6 +633,23 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
                   <input name="courierName" defaultValue={shipment?.courier_name || ""} placeholder="Courier name" className="field !min-h-[38px]" />
                   <input name="trackingNumber" defaultValue={shipment?.tracking_number || ""} placeholder="Tracking number" className="field !min-h-[38px]" />
                   <input name="trackingUrl" type="url" defaultValue={shipment?.tracking_url || ""} placeholder="https://…" className="field !min-h-[38px]" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="est-from" className="field-label !text-[0.64rem]">Est. delivery from</label>
+                      <input id="est-from" name="estimatedDeliveryFrom" type="date" defaultValue={shipment?.estimated_delivery_from || ""} className="field !min-h-[36px] !text-xs" />
+                    </div>
+                    <div>
+                      <label htmlFor="est-to" className="field-label !text-[0.64rem]">Est. delivery to</label>
+                      <input id="est-to" name="estimatedDeliveryTo" type="date" defaultValue={shipment?.estimated_delivery_to || ""} className="field !min-h-[36px] !text-xs" />
+                    </div>
+                  </div>
+                  {(shipment?.shipped_at || shipment?.delivered_at) && (
+                    <p className="text-[0.64rem] text-[#6b5f4c]">
+                      {shipment.shipped_at ? `Shipped ${formatDate(shipment.shipped_at, true)}` : ""}
+                      {shipment.shipped_at && shipment.delivered_at ? " · " : ""}
+                      {shipment.delivered_at ? `Delivered ${formatDate(shipment.delivered_at, true)}` : ""}
+                    </p>
+                  )}
                 </div>
               </div>
               <button type="submit" className="btn-gold w-full">Save fulfilment</button>
@@ -360,6 +665,40 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
                 the refund flow above.
               </p>
             </section>
+          )}
+
+          {order.fulfilment_status === "returned" && (
+            <form action={restockReturnedItemAction} className="rounded-xl border border-[#c99a42]/35 bg-[#fff9ec] p-5">
+              <input type="hidden" name="orderId" value={order.id} />
+              <input type="hidden" name="orderNumber" value={order.order_number} />
+              <h2 className="flex items-center gap-2 font-display text-xl text-[#061322]">
+                <RotateCcw size={17} className="text-[#8b631f]" /> Return Inspection &amp; Restock
+              </h2>
+              <p className="mt-1 text-[0.72rem] text-[#6b5f4c]">
+                Restore stock only after physical inspection confirms items are sellable.
+              </p>
+              <div className="mt-3 space-y-2.5">
+                <div>
+                  <label htmlFor="restock-variant" className="field-label">Returned item</label>
+                  <select id="restock-variant" name="variantId" className="field !min-h-[38px]">
+                    {order.order_items.map((item) => (
+                      <option key={item.id} value={item.variant_id}>
+                        {item.product_name} ({item.variant_label}) · Max {item.quantity}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="restock-qty" className="field-label">Quantity to restock</label>
+                  <input id="restock-qty" name="quantity" type="number" min={1} defaultValue={1} required className="field !min-h-[38px]" />
+                </div>
+                <div>
+                  <label htmlFor="restock-note" className="field-label">Inspection note *</label>
+                  <input id="restock-note" name="note" required minLength={3} placeholder="Seal intact, inspected by…" className="field !min-h-[38px]" />
+                </div>
+                <button type="submit" className="btn-dark w-full">Restock Inspected Items</button>
+              </div>
+            </form>
           )}
 
           <section className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
@@ -381,11 +720,20 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
                     <p>Order ref: {payment.provider_order_id || "—"}</p>
                     <p>Payment ref: {payment.provider_payment_id || "—"}</p>
                     <p>
+                      Signature: {payment.signature_verified ? "Verified" : "Pending"}
+                      {payment.signature_verified_at ? ` (${formatDate(payment.signature_verified_at, true)})` : ""}
+                    </p>
+                    <p>
                       {payment.method || "method unknown"} · {formatDate(payment.created_at, true)}
                       {payment.initiation_status && payment.initiation_status !== "provider_order_created"
                         ? ` · ${payment.initiation_status}`
                         : ""}
                     </p>
+                    {(payment.error_code || payment.error_description) && (
+                      <p className="mt-0.5 text-[#8f322b]">
+                        {payment.error_code ? `${payment.error_code}: ` : ""}{payment.error_description || ""}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -457,9 +805,12 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
                   <label htmlFor="refund-reason" className="field-label">Reason</label>
                   <input id="refund-reason" name="reason" required className="field !min-h-[38px]" placeholder="Customer return, damaged item…" />
                 </div>
-                <button type="submit" className="btn-dark w-full !min-h-9 !text-[0.7rem]">
+                <ConfirmSubmitButton
+                  confirmMessage={`Initiate Razorpay refund for order ${order.order_number}? This action is financial and recorded in the audit log.`}
+                  className="btn-dark w-full !min-h-9 !text-[0.7rem]"
+                >
                   Refund via Razorpay
-                </button>
+                </ConfirmSubmitButton>
                 <p className="text-[0.6rem] leading-4 text-[#857b6a]">
                   Refund capacity is reserved transactionally before calling Razorpay. Timeout or uncertain outcomes remain reserved until reconciled.
                 </p>
@@ -486,14 +837,18 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
                 <Ban size={17} className="text-[#8b322b]" /> Cancel order
               </h2>
               <p className="mt-1 text-[0.68rem] leading-5 text-[#6b5f4c]">
-                Use this for an unpaid order. Stock reservations and coupon usage are released
-                transactionally.
+                {order.payment_status === "refunded"
+                  ? "This order is fully refunded. Closing it marks fulfilment as cancelled."
+                  : "Use this for an unpaid order. Stock reservations and coupon usage are released transactionally."}
               </p>
               <label htmlFor="cancel-reason" className="field-label mt-2">Reason (optional)</label>
               <input id="cancel-reason" name="reason" className="field !min-h-[38px]" placeholder="Customer requested cancellation" />
-              <button type="submit" className="mt-2 w-full rounded-lg border border-[#a33a32]/40 bg-white/60 px-3 py-2 text-[0.7rem] font-semibold text-[#8b322b] hover:bg-white">
-                Cancel unpaid order
-              </button>
+              <ConfirmSubmitButton
+                confirmMessage={`Confirm cancellation for order ${order.order_number}?`}
+                className="mt-2 w-full rounded-lg border border-[#a33a32]/40 bg-white/60 px-3 py-2 text-[0.7rem] font-semibold text-[#8b322b] hover:bg-white"
+              >
+                {order.payment_status === "refunded" ? "Close & cancel order" : "Cancel unpaid order"}
+              </ConfirmSubmitButton>
             </form>
           )}
 

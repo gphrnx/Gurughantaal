@@ -66,7 +66,9 @@ export default async function PolicyPage({ params }: PageProps) {
                           : "text-[#5c5548] hover:bg-[#c99a42]/10 hover:text-[#061322]"
                       }`}
                     >
-                      {entry.title}
+                      <span className={entry.slug === policy.slug ? "text-[#f7dfa4]" : ""}>
+                        {entry.title}
+                      </span>
                     </Link>
                   </li>
                 ))}

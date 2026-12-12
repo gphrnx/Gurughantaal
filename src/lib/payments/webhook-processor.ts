@@ -1,5 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/public";
+import { sendOrderEventEmail } from "@/lib/notifications/order-emails";
+import { processPendingLowStockAlerts } from "@/lib/notifications/inventory-alerts";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -47,7 +49,7 @@ export async function processRazorpayWebhookEvent(
   if ((eventType === "payment.captured" || eventType === "order.paid") && providerOrderId) {
     const { data: payment, error: lookupError } = await admin
       .from("payments")
-      .select("id, amount_paise, provider_payment_id")
+      .select("id, order_id, amount_paise, provider_payment_id")
       .eq("provider_order_id", providerOrderId)
       .maybeSingle();
 
@@ -83,6 +85,8 @@ export async function processRazorpayWebhookEvent(
     if (error) throw new Error(`mark_payment_captured: ${error.message}`);
 
     const captureResult = captureData as {
+      already_processed?: boolean;
+      confirmed?: boolean;
       reconciliation_required?: boolean;
       reason?: string;
     } | null;
@@ -92,7 +96,16 @@ export async function processRazorpayWebhookEvent(
         providerOrderId,
         reason: captureResult.reason ?? "unexpected_capture",
       });
+    } else if (captureResult?.confirmed && payment.order_id) {
+      void sendOrderEventEmail({
+        admin,
+        orderId: payment.order_id,
+        eventKey: `order_confirmation:${payment.order_id}`,
+        template: "order_confirmation",
+      }).catch(() => {});
     }
+
+    void processPendingLowStockAlerts().catch(() => {});
 
     return {
       status: "processed",
@@ -104,11 +117,29 @@ export async function processRazorpayWebhookEvent(
     const reason = paymentEntity?.error_description
       ? String(paymentEntity.error_description)
       : "Payment failed at provider";
-    const { error } = await admin.rpc("mark_payment_failed", {
+    const { data: failResult, error } = await admin.rpc("mark_payment_failed", {
       p_provider_order_id: providerOrderId,
       p_reason: reason,
     });
     if (error) throw new Error(`mark_payment_failed: ${error.message}`);
+    const parsedFail = failResult as { already_paid?: boolean } | null;
+    void processPendingLowStockAlerts().catch(() => {});
+    if (!parsedFail?.already_paid) {
+      const { data: failedPayment } = await admin
+        .from("payments")
+        .select("order_id")
+        .eq("provider_order_id", providerOrderId)
+        .maybeSingle();
+      if (failedPayment?.order_id) {
+        void sendOrderEventEmail({
+          admin,
+          orderId: failedPayment.order_id,
+          eventKey: `payment_failure:${providerOrderId}`,
+          template: "payment_failure",
+          extra: { failureReason: reason },
+        }).catch(() => {});
+      }
+    }
     return { status: "processed" };
   }
 
@@ -138,7 +169,34 @@ export async function processRazorpayWebhookEvent(
       p_event_status: eventStatus,
     });
     if (error) throw new Error(`process_refund_webhook: ${error.message}`);
-    const refundResult = refundData as { reconciliation_required?: boolean } | null;
+    const refundResult = refundData as {
+      reconciliation_required?: boolean;
+      order_id?: string;
+    } | null;
+    if (!refundResult?.reconciliation_required && (eventStatus === "created" || eventStatus === "processed")) {
+      let targetOrderId = refundResult?.order_id ?? null;
+      if (!targetOrderId && typeof admin.from === "function") {
+        const { data: refundRow } = await admin
+          .from("refunds")
+          .select("order_id")
+          .eq("provider_refund_id", refundId)
+          .maybeSingle();
+        targetOrderId = refundRow?.order_id ?? null;
+      }
+      if (targetOrderId) {
+        const template = eventStatus === "processed" ? "refund_completed" : "refund_initiated";
+        void sendOrderEventEmail({
+          admin,
+          orderId: targetOrderId,
+          eventKey: `${template}:${refundId}`,
+          template,
+          extra: {
+            refundAmountPaise: refundAmount,
+            refundReference: refundId,
+          },
+        }).catch(() => {});
+      }
+    }
     return {
       status: "processed",
       reconciliationRequired: Boolean(refundResult?.reconciliation_required),

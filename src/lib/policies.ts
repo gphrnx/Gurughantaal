@@ -1,5 +1,5 @@
 export type PolicyEntry = {
-  slug: "shipping" | "returns" | "privacy" | "terms";
+  slug: "shipping" | "returns" | "cancellation" | "privacy" | "terms";
   title: string;
   description: string;
   updated: string;
@@ -89,7 +89,43 @@ export const policies: PolicyEntry[] = [
       {
         heading: "Statutory rights",
         paragraphs: [
-          "Nothing in this policy limits rights available to you under applicable Indian consumer law. This policy is a summary and may be updated as our operations are finalised.",
+          "Nothing in this policy limits rights available to you under applicable Indian consumer law. This policy is a summary and may be updated as our operations are finalised. [Owner confirmation pending: final return window and return-pickup/shipping terms.]",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "cancellation",
+    title: "Cancellation Policy",
+    description:
+      "How to cancel an unpaid order or request cancellation of a paid Vasudhaiva order before dispatch.",
+    updated: "12 December 2026",
+    sections: [
+      {
+        heading: "Unpaid orders",
+        paragraphs: [
+          "If an order has not yet been paid, you can cancel it directly from your order page or account orders view. Stock reservations and any applied coupon reservation are released immediately.",
+          "Unpaid orders are also automatically cancelled when their reservation window expires.",
+        ],
+      },
+      {
+        heading: "Paid orders before dispatch",
+        paragraphs: [
+          "For paid orders that have not yet been shipped, you may submit a cancellation request from your order status page (or via Track My Order / Contact Us) with an optional reason.",
+          "Our operations team reviews cancellation requests before dispatch. If approved, the order is cancelled, reserved inventory is released, and a refund is initiated to your original payment method via Razorpay.",
+        ],
+      },
+      {
+        heading: "Orders already shipped",
+        paragraphs: [
+          "Once an order has been marked as shipped or delivered, direct cancellation is no longer available. Please refer to our Return & Refund Policy for post-delivery support.",
+        ],
+      },
+      {
+        heading: "Refund timeline & owner details",
+        paragraphs: [
+          "Approved refunds are initiated through Razorpay to the original payment method. Final settlement timing depends on your bank or payment provider.",
+          "[Owner confirmation pending: cut-off hours and any exceptions for bulk or custom orders.]",
         ],
       },
     ],

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Pencil, Plus, TicketPercent } from "lucide-react";
+import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { createAuthClient, getCurrentProfile } from "@/lib/supabase/auth";
 import { formatDate, formatINR } from "@/lib/utils";
 import {
@@ -323,9 +324,12 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
                           </form>
                           <form action={deleteCouponAction}>
                             <input type="hidden" name="id" value={coupon.id} />
-                            <button type="submit" className="text-[0.68rem] font-semibold text-[#8b322b] hover:text-[#5f1f1a]">
+                            <ConfirmSubmitButton
+                              confirmMessage={`Delete coupon "${coupon.code}"?`}
+                              className="text-[0.68rem] font-semibold text-[#8b322b] hover:text-[#5f1f1a]"
+                            >
                               Delete
-                            </button>
+                            </ConfirmSubmitButton>
                           </form>
                         </div>
                       </td>

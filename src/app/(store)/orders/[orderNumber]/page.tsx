@@ -2,6 +2,9 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { OrderView } from "@/components/orders/order-view";
 import { razorpayConfigured } from "@/lib/env";
+import { getCurrentProfile } from "@/lib/supabase/auth";
+
+export const dynamic = "force-dynamic";
 
 type PageProps = { params: Promise<{ orderNumber: string }> };
 
@@ -15,7 +18,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function OrderPage({ params }: PageProps) {
-  const { orderNumber } = await params;
+  const [{ orderNumber }, profileContext] = await Promise.all([params, getCurrentProfile()]);
   return (
     <section className="bg-[#f9f0dd]">
       <Suspense
@@ -25,7 +28,11 @@ export default async function OrderPage({ params }: PageProps) {
           </div>
         }
       >
-        <OrderView orderNumber={orderNumber} paymentsEnabled={razorpayConfigured} />
+        <OrderView
+          orderNumber={orderNumber}
+          paymentsEnabled={razorpayConfigured}
+          authenticated={Boolean(profileContext?.user)}
+        />
       </Suspense>
     </section>
   );

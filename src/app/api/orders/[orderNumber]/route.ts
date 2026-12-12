@@ -39,6 +39,7 @@ export async function GET(
   const address = Array.isArray(order.order_addresses)
     ? order.order_addresses[0]
     : order.order_addresses;
+  const invoice = Array.isArray(order.invoices) ? order.invoices[0] : order.invoices;
 
   return NextResponse.json(
     {
@@ -48,6 +49,10 @@ export async function GET(
         placedAt: order.placed_at,
         paidAt: order.paid_at,
         cancelledAt: order.cancelled_at,
+        cancellationRequestedAt: order.cancellation_requested_at ?? null,
+        cancellationReason: order.cancellation_reason ?? null,
+        cancellationRequestStatus: order.cancellation_request_status ?? null,
+        cancellationReviewedAt: order.cancellation_reviewed_at ?? null,
         paymentStatus: order.payment_status,
         fulfilmentStatus: order.fulfilment_status,
         reconciliationRequired: Boolean(order.reconciliation_required),
@@ -62,6 +67,26 @@ export async function GET(
         couponCode: order.coupon_code,
         customerNote: order.customer_note,
         reservationExpiresAt: order.reservation_expires_at,
+        billingAddress: order.billing_address
+          ? {
+              fullName: order.billing_address.fullName,
+              phone: order.billing_address.phone,
+              email: order.billing_address.email,
+              line1: order.billing_address.line1,
+              line2: order.billing_address.line2 ?? null,
+              landmark: order.billing_address.landmark ?? null,
+              city: order.billing_address.city,
+              state: order.billing_address.state,
+              postalCode: order.billing_address.postalCode,
+              country: order.billing_address.country,
+            }
+          : null,
+        invoice: invoice
+          ? {
+              invoiceNumber: invoice.invoice_number,
+              issuedAt: invoice.issued_at,
+            }
+          : null,
         items: (order.order_items ?? []).map((item) => ({
           id: item.id,
           productName: item.product_name,
@@ -102,9 +127,23 @@ export async function GET(
               deliveredAt: order.shipments[0].delivered_at,
             }
           : null,
-        history: [...(order.order_status_history ?? [])].sort(
-          (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-        ),
+        refunds: (order.refunds ?? []).map((refund) => ({
+          id: refund.id,
+          amountPaise: refund.amount_paise,
+          status: refund.status,
+          reason: refund.reason,
+          providerRefundId: refund.provider_refund_id,
+          processedAt: refund.processed_at,
+          createdAt: refund.created_at,
+        })),
+        history: [...(order.order_status_history ?? [])]
+          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+          .map((entry) => ({
+            id: entry.id,
+            to_payment_status: entry.to_payment_status,
+            to_fulfilment_status: entry.to_fulfilment_status,
+            created_at: entry.created_at,
+          })),
       },
     },
     { headers: { "Cache-Control": "no-store, max-age=0" } },

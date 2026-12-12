@@ -20,6 +20,8 @@ vi.mock("@/lib/env", () => ({
   },
   supabaseConfigured: true,
   razorpayConfigured: true,
+  emailConfigured: false,
+  business: { name: "Vasudhaiva" },
 }));
 
 vi.mock("@/lib/supabase/public", () => ({

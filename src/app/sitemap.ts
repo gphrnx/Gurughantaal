@@ -23,7 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const catalogue = await getFragranceCatalogue();
     const productRoutes: MetadataRoute.Sitemap = catalogue
       .flatMap((fragrance) => fragrance.products)
-      .filter((product) => !product.isPreview)
+      .filter((product) => !product.isPreview && product.variants.length > 0)
       .map((product) => ({
         url: absoluteUrl(`/products/${product.slug}`),
         changeFrequency: "weekly" as const,
