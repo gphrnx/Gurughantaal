@@ -18,16 +18,18 @@ const inter = Inter({
 
 const notoSansDevanagari = Noto_Sans_Devanagari({
   subsets: ["devanagari"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "600"],
   variable: "--font-hindi",
   display: "swap",
+  preload: false,
 });
 
 const notoSerifDevanagari = Noto_Serif_Devanagari({
   subsets: ["devanagari"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "600"],
   variable: "--font-hindi-display",
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {

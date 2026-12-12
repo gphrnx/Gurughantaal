@@ -100,8 +100,8 @@ export default async function AdminProductEditPage({ params, searchParams }: Pag
     .order("sort_order", { ascending: true });
   const categories = (categoryData ?? []) as Category[];
   const fragrance = Array.isArray(product.fragrances) ? product.fragrances[0] : product.fragrances;
-  const variants = [...product.product_variants].sort((a, b) => a.position - b.position);
-  const images = [...product.product_images].sort((a, b) => a.position - b.position);
+  const variants = product.product_variants.toSorted((a, b) => a.position - b.position);
+  const images = product.product_images.toSorted((a, b) => a.position - b.position);
 
   return (
     <div>

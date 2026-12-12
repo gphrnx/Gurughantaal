@@ -12,7 +12,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { getFragranceCatalogue, getProductBySlug } from "@/lib/catalogue";
 import { getCurrentUser } from "@/lib/supabase/auth";
 import { productTypeLabels } from "@/lib/site";
-import { absoluteUrl } from "@/lib/utils";
+import { absoluteUrl, safeJsonLd } from "@/lib/utils";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -98,10 +98,10 @@ export default async function ProductPage({ params }: PageProps) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }}
       />
 
       <section className="border-b border-[#c99a42]/22 bg-[#f8eed9]">

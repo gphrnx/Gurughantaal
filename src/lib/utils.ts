@@ -58,6 +58,10 @@ export function safeRedirectPath(value: string | null | undefined, fallback = "/
   return trimmed;
 }
 
+export function safeJsonLd(value: unknown) {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
 export function maskEmail(email: string) {
   const [name, domain] = email.split("@");
   if (!name || !domain) return email;

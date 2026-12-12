@@ -467,8 +467,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
             <h2 className="font-display text-2xl text-[#061322]">Status history</h2>
             <ol className="mt-3 space-y-2">
               {(order.order_status_history ?? [])
-                .slice()
-                .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+                .toSorted((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
                 .map((entry) => (
                   <li key={entry.id} className="rounded-lg border border-[#b98b43]/18 bg-[#fdf6e8] p-2.5 text-[0.7rem] leading-5 text-[#5c5548]">
                     <span className="font-semibold text-[#061322]">

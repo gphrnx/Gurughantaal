@@ -46,7 +46,7 @@ export function ProductGallery({
         <button
           type="button"
           onClick={() => setZoomed(true)}
-          className="group relative block aspect-[4/3] w-full cursor-zoom-in bg-[#f7ecd5] p-4 sm:p-6"
+          className="group relative block aspect-[16/10] w-full cursor-zoom-in bg-[#f7ecd5] p-3 sm:p-5"
           aria-label={`Zoom image of ${activeImage.alt || productName}`}
         >
           <CatalogueImage
@@ -54,9 +54,10 @@ export function ProductGallery({
             alt={activeImage.alt || `${productName} product image`}
             fallbackTitle={productName}
             fill
-            priority
+            preload
+            fetchPriority="high"
             sizes="(max-width: 768px) 100vw, 50vw"
-            className="object-contain p-4 sm:p-6"
+            className="object-contain"
           />
           <span className="absolute bottom-3 right-3 grid h-10 w-10 place-items-center rounded-full border border-[#c99a42]/60 bg-[#fff9ec]/90 text-[#061322] shadow-sm transition group-hover:bg-white">
             <Expand size={16} />

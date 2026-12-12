@@ -26,7 +26,7 @@ export async function GET(
   } = auth ? await auth.auth.getUser() : { data: { user: null } };
 
   const access = await getOrderForAccess({
-    orderNumber,
+    orderNumber: orderNumber.trim().toUpperCase(),
     token,
     userId: user?.id,
   });
@@ -136,8 +136,8 @@ export async function GET(
           processedAt: refund.processed_at,
           createdAt: refund.created_at,
         })),
-        history: [...(order.order_status_history ?? [])]
-          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+        history: (order.order_status_history ?? [])
+          .toSorted((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
           .map((entry) => ({
             id: entry.id,
             to_payment_status: entry.to_payment_status,

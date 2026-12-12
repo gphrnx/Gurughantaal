@@ -84,7 +84,7 @@ export function FragranceCard({
             alt={currentProduct?.images[0]?.alt || `${fragrance.englishName} incense illustration`}
             fallbackTitle={fragrance.englishName}
             fill
-            priority={priority}
+            loading={priority ? "eager" : undefined}
             sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 220px"
             className="object-cover object-center mix-blend-multiply"
           />
@@ -128,7 +128,7 @@ export function FragranceCard({
                   : formatINR(displayVariant.pricePaise)}
               </p>
               {displayVariant.mrpPaise > displayVariant.pricePaise && !hasMixedPrices && (
-                <p className="whitespace-nowrap text-[0.68rem] text-[#7d7260] line-through">
+                <p className="whitespace-nowrap text-[0.68rem] text-[#665c4d] line-through">
                   MRP {formatINR(displayVariant.mrpPaise)}
                 </p>
               )}
@@ -196,7 +196,7 @@ export function ProductCard({
           alt={product.images[0]?.alt || product.englishName}
           fallbackTitle={product.englishName}
           fill
-          priority={priority}
+          loading={priority ? "eager" : undefined}
           sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 280px"
           className="object-contain p-3 transition duration-500 group-hover:scale-[1.025]"
         />
@@ -244,7 +244,7 @@ export function ProductCard({
                     : formatINR(displayVariant.pricePaise)}
                 </p>
                 {displayVariant.mrpPaise > displayVariant.pricePaise && !hasMixedPrices && (
-                  <p className="whitespace-nowrap text-[0.65rem] text-[#7d7260] line-through">
+                  <p className="whitespace-nowrap text-[0.65rem] text-[#665c4d] line-through">
                     MRP {formatINR(displayVariant.mrpPaise)}
                   </p>
                 )}

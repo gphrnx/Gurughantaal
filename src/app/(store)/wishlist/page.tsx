@@ -100,7 +100,7 @@ export default async function WishlistPage() {
               ? product?.fragrances[0]
               : product?.fragrances;
             const image =
-              [...(product?.product_images ?? [])].sort((a, b) => a.position - b.position)[0]?.url ||
+              (product?.product_images ?? []).toSorted((a, b) => a.position - b.position)[0]?.url ||
               fragrance?.image_url ||
               "/assets/brand/vasudhaiva-logo.png";
             const prices = (product?.product_variants ?? [])

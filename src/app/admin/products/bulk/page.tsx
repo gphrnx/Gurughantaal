@@ -117,7 +117,7 @@ export default async function AdminBulkProductsPage({ searchParams }: { searchPa
                 const fragrance = Array.isArray(product.fragrances)
                   ? product.fragrances[0]
                   : product.fragrances;
-                const primaryVariant = [...(product.product_variants ?? [])].sort(
+                const primaryVariant = (product.product_variants ?? []).toSorted(
                   (a, b) => a.position - b.position,
                 )[0];
                 const defaultSku = primaryVariant?.sku ?? `VSD-${product.slug.toUpperCase().slice(0, 14)}-50G`;

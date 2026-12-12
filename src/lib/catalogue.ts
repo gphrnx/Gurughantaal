@@ -133,8 +133,8 @@ function previewProduct(seedIndex: number): ProductView {
 }
 
 function mapProduct(product: RawProduct, fragrance: RawFragrance): ProductView {
-  const images: ProductImageView[] = [...(product.product_images ?? [])]
-    .sort((a, b) => a.position - b.position)
+  const images: ProductImageView[] = (product.product_images ?? [])
+    .toSorted((a, b) => a.position - b.position)
     .map((image) => ({
       id: image.id,
       url: image.url,

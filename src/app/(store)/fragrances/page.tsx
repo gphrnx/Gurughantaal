@@ -135,7 +135,8 @@ export default async function FragrancesPage({ searchParams }: { searchParams: S
                 alt="The Vasudhaiva meditating sage surrounded by a sacred mandala, Earth, incense and lotus flowers."
                 width={1024}
                 height={653}
-                priority
+                preload
+                fetchPriority="high"
                 sizes="(max-width: 1024px) 100vw, 54vw"
                 className="h-auto w-full"
               />
@@ -177,7 +178,6 @@ export default async function FragrancesPage({ searchParams }: { searchParams: S
                     <FragranceCard
                       fragrance={fragrance}
                       product={fragrance.products[0]}
-                      priority={index < 4}
                     />
                   </Reveal>
                 ))}

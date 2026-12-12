@@ -70,3 +70,31 @@
   - Linked all 5 policies in the footer (`supportLinks`), checkout consent, sitemap, and `/admin/settings` (fixing broken `/admin/settings` policy links).
   - Added `Organization` JSON-LD on `/` using verified business fields only, disallowed `/wishlist` in `robots.ts`, and filtered `sitemap.ts` to active, priced, non-preview products.
   - Verified with `lint`, `typecheck`, `vitest` (16 files, 107/107 passed), `next build` (56/56 routes), and Playwright (`PLAYWRIGHT_BASE_URL=http://localhost:3001 npx playwright test --workers=1`: **84 passed, 12 skipped, 0 failed**).
+
+### Phase F11 — Complete UI/UX, Mobile Responsiveness & Performance Audit
+- **Status:** **PASS**
+- **Report:** [UI_UX_RESPONSIVENESS_PERFORMANCE_AUDIT.md](file:///Users/priyanshusrivastava/Google/Gurughantaal/docs/production-readiness/UI_UX_RESPONSIVENESS_PERFORMANCE_AUDIT.md)
+- **Summary:**
+  - Audited storefront, product, fragrance, cart, checkout, account, order tracking, and admin screens on Desktop Chromium (`1280×720`) and Mobile Pixel 7 (`412×915`), plus `360px`–`1440px` viewports.
+  - **Performance:** Replaced `motion/react` in `Reveal` with `IntersectionObserver` + CSS transitions; switched LCP images to Next.js 16 `preload` + `fetchPriority="high"` while removing `priority` contention from below-the-fold cards; trimmed secondary Devanagari font weights and disabled preload; added anonymous public-route fast-path in `src/proxy.ts`; modernized `[...arr].sort()` to `.toSorted()` and `tsconfig.json` target to `ES2023`.
+  - **Accessibility & Modern Web Standards:** Migrated `OverlayPanel` to native `<dialog>` (`showModal()`) with CSS `overscroll-behavior: contain` (eliminating body-scroll-lock CLS); added IME composition safety (`isComposing` / `keyCode === 229`) to `CouponPanel`; improved WCAG AA contrast in `Footer`, `FragranceCard`, `ProductCard`, and `CartView`; updated `/api/health` to verify live Supabase connectivity (`503` on failure).
+  - **Visual & Mobile Polish:** Tightened `ProductGallery` aspect ratio (`aspect-[16/10]`) and removed double padding; added pill backdrop to hero artwork caption; expanded `CartView` touch targets (`h-9 w-9` + `after:-inset-1`) and `FooterLink` tap height (`min-h-[32px]`).
+  - **Verification:** `lint` (0 errors), `typecheck` (0 errors), `vitest` (16 files, **107/107 passed**), `next build` (**56/56 routes**), and Playwright (`PLAYWRIGHT_BASE_URL=http://127.0.0.1:3002 npx playwright test --workers=1`: **84 passed, 12 skipped, 0 failed**).
+  - **Remaining Recommendations:** Move CSP `script-src` from `'unsafe-inline'` to per-request nonces, deduplicate `hero-sage-earth@2x.webp`, and migrate `ProductGallery` zoom lightbox to `<dialog>`.
+
+### Phase F12 — Complete Security & Production-Readiness Audit
+- **Status:** **PARTIAL / PRE-LAUNCH READY** *(Zero CRITICAL or HIGH code/database issues remain; `auth_leaked_password_protection` dashboard toggle, live Razorpay/Resend credentials, production URL, PITR backups, and test-data cleanup remain **BLOCKED** pending owner activation in F13+)*
+- **Report:** [SECURITY_PRODUCTION_READINESS_AUDIT.md](file:///Users/priyanshusrivastava/Google/Gurughantaal/docs/production-readiness/SECURITY_PRODUCTION_READINESS_AUDIT.md)
+- **Summary:**
+  - Audited auth & RBAC, 35-table RLS & grants, storage bucket policies, `SECURITY DEFINER` functions, API routes, webhooks, CSP/security headers, commerce integrity, and production configuration.
+  - Applied migration [202612120003_phase_f12_security_hardening.sql](file:///Users/priyanshusrivastava/Google/Gurughantaal/supabase/migrations/202612120003_phase_f12_security_hardening.sql) (`phase_f12_security_hardening` on hosted Supabase) pinning `search_path = public` on `set_updated_at`, `next_order_number`, and `_infer_indian_state_from_pin`, and revoking `PUBLIC`/`anon`/`authenticated` `EXECUTE` on `_resolve_shipping_rule` and `trg_sync_low_stock_on_movement`.
+  - Added `safeJsonLd()` (`<` escaping) for JSON-LD `<script>` tags on `/` and `/products/[slug]`, normalized `orderNumber` in `GET /api/orders/[orderNumber]`, and added [phase-f12-security.test.ts](file:///Users/priyanshusrivastava/Google/Gurughantaal/src/lib/__tests__/phase-f12-security.test.ts).
+  - **Verification:** `lint` (0 errors), `typecheck` (0 errors), `vitest` (17 files, **111/111 passed**), `npm audit --audit-level=high` (0 vulnerabilities), `next build` (**56/56 routes**), live HTTP security header check, Supabase `get_advisors` (`0` errors, `0` `function_search_path_mutable`), and Playwright (`PLAYWRIGHT_BASE_URL=http://127.0.0.1:3102 npx playwright test --workers=1`: **84 passed, 12 skipped, 0 failed**).
+
+### Phase F13 — GitHub Synchronization & Release Preparation
+- **Status:** **PARTIAL / READY FOR CONTROLLED RELEASE** *(Code, migrations, CI, build, and full regression pass; push/tag/deploy and live payment/email/statutory owner setup remain gated)*
+- **Report:** [RELEASE_PREPARATION_AUDIT.md](file:///Users/priyanshusrivastava/Google/Gurughantaal/docs/production-readiness/RELEASE_PREPARATION_AUDIT.md)
+- **Summary:**
+  - Audited git status, remotes (`origin` at `0fe4059`), `.gitignore` (added `!.env.example` so the secret-free template is tracked while `.env.local` remains ignored), secret hygiene, dependencies (`0` high/critical vulnerabilities), CI (`.github/workflows/ci.yml`), and all 25 Supabase migrations against hosted project `wsxlrjqxtbrvhzwothlr`.
+  - Executed full final regression: `lint` (0 errors), `typecheck` (0 errors), `vitest` (17 files, **111/111 passed**), `npm audit --audit-level=high` (0 vulnerabilities), `next build` (**56/56 routes**), and Playwright (`PLAYWRIGHT_BASE_URL=http://127.0.0.1:3103 npx playwright test --workers=1`: **84 passed, 12 skipped, 0 failed**).
+  - Consolidated F11–F13 changes into a clean local release commit on `main` (not pushed, merged, tagged, or deployed).

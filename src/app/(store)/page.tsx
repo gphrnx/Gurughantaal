@@ -14,7 +14,7 @@ import { FragranceCard, ProductCard } from "@/components/catalogue/fragrance-car
 import { Reveal } from "@/components/ui/reveal";
 import { getFragranceCatalogue } from "@/lib/catalogue";
 import { business } from "@/lib/env";
-import { absoluteUrl } from "@/lib/utils";
+import { absoluteUrl, safeJsonLd } from "@/lib/utils";
 
 export const metadata = {
   title: "Agarbatti & Dhupbatti",
@@ -93,7 +93,7 @@ export default async function HomePage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(orgJsonLd) }}
       />
       <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/40">
         <CornerOrnaments />
@@ -147,13 +147,14 @@ export default async function HomePage() {
                 alt="A meditating sage above the Earth within a golden mandala, surrounded by incense, flowers and a cosmic sky."
                 width={1024}
                 height={653}
-                priority
+                preload
+                fetchPriority="high"
                 sizes="(max-width: 1024px) 100vw, 55vw"
                 className="h-auto w-full object-contain"
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#061322]/26 via-transparent to-[#061322]/8" />
               <div className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-[#f7dfa4]/15" />
-              <p className="absolute bottom-3 right-4 text-[0.55rem] uppercase tracking-[0.15em] text-[#f5e5c8]/80">
+              <p className="absolute bottom-3 right-3 rounded-full bg-[#061322]/78 px-2.5 py-0.5 text-[0.55rem] uppercase tracking-[0.15em] text-[#f5e5c8]/90 backdrop-blur-sm">
                 Illustrative brand artwork
               </p>
             </div>
@@ -227,7 +228,6 @@ export default async function HomePage() {
                 <FragranceCard
                   fragrance={fragrance}
                   product={fragrance.products[0]}
-                  priority={index < 5}
                   className="h-full"
                 />
               </Reveal>

@@ -10,7 +10,7 @@ function FooterLink({ href, label }: { href: string; label: string }) {
     <li>
       <Link
         href={href}
-        className="group inline-flex items-center gap-1.5 text-[0.85rem] leading-6 text-[#f5e5c8]/70 transition-colors hover:text-[#f7dfa4]"
+        className="group inline-flex min-h-[32px] items-center gap-1.5 py-1 text-[0.85rem] leading-5 text-[#f5e5c8]/78 transition-colors hover:text-[#f7dfa4]"
       >
         {label}
         <ArrowUpRight
@@ -122,7 +122,7 @@ export function StoreFooter() {
         </FooterColumn>
       </div>
 
-      <div className="container-page flex flex-col gap-5 border-t border-[#c99a42]/18 py-6 text-[0.72rem] text-[#f5e5c8]/48 sm:flex-row sm:items-center sm:justify-between">
+      <div className="container-page flex flex-col gap-5 border-t border-[#c99a42]/18 py-6 text-[0.72rem] text-[#f5e5c8]/72 sm:flex-row sm:items-center sm:justify-between">
         <p>
           © {year} Vasudhaiva. All rights reserved.{" "}
           <span className="hidden sm:inline">·</span>{" "}
@@ -135,13 +135,13 @@ export function StoreFooter() {
           </Link>
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[#f5e5c8]/38">Secure payments</span>
+          <span className="text-[#f5e5c8]/68">Secure payments</span>
           {razorpayConfigured ? (
-            <span className="rounded border border-[#c99a42]/25 px-2 py-1 text-[#f5e5c8]/65">
+            <span className="rounded border border-[#c99a42]/25 px-2 py-1 text-[#f5e5c8]/78">
               UPI · Cards · Net Banking via Razorpay
             </span>
           ) : (
-            <span className="rounded border border-[#c99a42]/25 px-2 py-1 text-[#f5e5c8]/55">
+            <span className="rounded border border-[#c99a42]/25 px-2 py-1 text-[#f5e5c8]/72">
               Payment gateway configuration pending
             </span>
           )}
@@ -156,7 +156,7 @@ function FooterColumn({ title, children }: { title: string; children: React.Reac
     <div>
       <h2 className="font-display text-lg font-semibold tracking-wide text-[#f7dfa4]">{title}</h2>
       <div className="mt-4 h-px w-9 bg-[#c99a42]/55" />
-      <ul className="mt-4 space-y-1.5">{children}</ul>
+      <ul className="mt-4 space-y-0.5">{children}</ul>
     </div>
   );
 }

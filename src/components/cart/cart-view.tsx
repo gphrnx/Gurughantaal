@@ -288,7 +288,7 @@ export function CartView() {
                   <button
                     type="button"
                     onClick={() => removeItem(item.variantId)}
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#7b745f] hover:bg-[#a33a32]/8 hover:text-[#a33a32]"
+                    className="relative grid h-9 w-9 shrink-0 touch-manipulation place-items-center rounded-full text-[#665c4d] after:absolute after:-inset-1 after:content-[''] hover:bg-[#a33a32]/8 hover:text-[#a33a32]"
                     aria-label={`Remove ${item.productName} from cart`}
                   >
                     <Trash2 size={15} />
@@ -299,7 +299,7 @@ export function CartView() {
                     <button
                       type="button"
                       onClick={() => setQuantity(item.variantId, item.quantity - 1)}
-                      className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#c99a42]/10"
+                      className="relative grid h-9 w-9 touch-manipulation place-items-center rounded-full after:absolute after:-inset-1 after:content-[''] hover:bg-[#c99a42]/10"
                       aria-label={`Decrease quantity of ${item.productName}`}
                     >
                       <Minus size={13} />
@@ -311,7 +311,7 @@ export function CartView() {
                       type="button"
                       onClick={() => setQuantity(item.variantId, item.quantity + 1)}
                       disabled={item.quantity >= item.maxQuantity || isUnavailable || isOutOfStock}
-                      className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#c99a42]/10 disabled:cursor-not-allowed disabled:opacity-35"
+                      className="relative grid h-9 w-9 touch-manipulation place-items-center rounded-full after:absolute after:-inset-1 after:content-[''] hover:bg-[#c99a42]/10 disabled:cursor-not-allowed disabled:opacity-35"
                       aria-label={`Increase quantity of ${item.productName}`}
                     >
                       <Plus size={13} />

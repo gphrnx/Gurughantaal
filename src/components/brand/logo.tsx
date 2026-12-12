@@ -30,7 +30,7 @@ export function BrandLogo({
         alt={`${brandName} — Agarbatti & Dhupbatti`}
         width={1024}
         height={341}
-        priority={priority}
+        loading={priority ? "eager" : undefined}
         sizes="(max-width: 768px) 150px, 205px"
         className={cn(
           "h-auto w-auto object-contain",
