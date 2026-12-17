@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 
 import { safeJsonLd, safeRedirectPath } from "@/lib/utils";
 import { isSameOrigin } from "@/lib/security";
+import { buildContentSecurityPolicy, createCspNonce } from "@/lib/security/csp";
 
 describe("Phase F12 — Security Hardening Regression Suite", () => {
   it("escapes '<' in JSON-LD output to prevent script tag breakout", () => {
@@ -102,5 +103,27 @@ describe("Phase F12 — Security Hardening Regression Suite", () => {
     expect(verifyWebhookSignature(rawBody, null)).toBe(false);
 
     vi.unstubAllEnvs();
+  });
+
+  it("generates unique CSP nonces and omits unsafe-inline from script-src", () => {
+    const nonceA = createCspNonce();
+    const nonceB = createCspNonce();
+    expect(nonceA).not.toBe(nonceB);
+    expect(nonceA.length).toBeGreaterThanOrEqual(16);
+
+    const prodCsp = buildContentSecurityPolicy(nonceA, false);
+    const scriptDirective = prodCsp
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("script-src "));
+    expect(scriptDirective).toContain(`'nonce-${nonceA}'`);
+    expect(scriptDirective).toContain("'strict-dynamic'");
+    expect(scriptDirective).not.toContain("'unsafe-inline'");
+    expect(scriptDirective).not.toContain("'unsafe-eval'");
+    expect(prodCsp).toContain("upgrade-insecure-requests");
+
+    const devCsp = buildContentSecurityPolicy(nonceB, true);
+    expect(devCsp).toContain("'unsafe-eval'");
+    expect(devCsp).not.toContain("upgrade-insecure-requests");
   });
 });

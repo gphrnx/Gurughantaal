@@ -47,6 +47,14 @@ describe("Phase F1 — Product Listing & Product Detail", () => {
     // Simulate broken image -> branded placeholder appears
     fireEvent.error(img!);
     expect(screen.getByRole("img", { name: ved.images[0].alt })).toBeInTheDocument();
+
+    // Open and close native <dialog> lightbox
+    fireEvent.click(screen.getByRole("button", { name: /zoom image of/i }));
+    const dialog = container.querySelector("dialog");
+    expect(dialog).not.toBeNull();
+    expect(dialog).toHaveAttribute("open");
+    fireEvent.click(screen.getByRole("button", { name: /close image viewer/i }));
+    expect(container.querySelector("dialog")).toBeNull();
   });
 
   it("renders Quick Add to Cart for single-variant product and Select Options for multi-variant product", () => {

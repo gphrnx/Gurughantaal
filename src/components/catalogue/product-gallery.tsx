@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
 import { CatalogueImage } from "@/components/catalogue/catalogue-image";
 import type { ProductImageView } from "@/lib/types";
@@ -17,26 +17,58 @@ export function ProductGallery({
 }) {
   const [active, setActive] = useState(0);
   const [zoomed, setZoomed] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const activeImage = images[active] ?? images[0];
   const hasMultiple = images.length > 1;
 
   useEffect(() => {
-    if (!zoomed) return;
-    closeRef.current?.focus();
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (zoomed) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === "function") {
+          dialog.showModal();
+        } else {
+          dialog.setAttribute("open", "");
+        }
+      }
+      closeRef.current?.focus();
+    } else if (dialog.open) {
+      if (typeof dialog.close === "function") {
+        dialog.close();
+      } else {
+        dialog.removeAttribute("open");
+      }
+    }
+  }, [zoomed]);
+
+  useEffect(() => {
+    if (!zoomed || !hasMultiple) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setZoomed(false);
       if (event.key === "ArrowLeft") setActive((index) => (index - 1 + images.length) % images.length);
       if (event.key === "ArrowRight") setActive((index) => (index + 1) % images.length);
     }
     document.addEventListener("keydown", onKeyDown);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = overflow;
     };
-  }, [zoomed, images.length]);
+  }, [zoomed, hasMultiple, images.length]);
+
+  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
+    const dialog = dialogRef.current;
+    if (!dialog || event.target !== dialog || event.detail === 0) return;
+    const rect = dialog.getBoundingClientRect();
+    const clickedOutside =
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom;
+    if (clickedOutside) {
+      setZoomed(false);
+    }
+  }
 
   if (!activeImage) return null;
 
@@ -93,17 +125,22 @@ export function ProductGallery({
       )}
 
       {zoomed && (
-        <div
-          className="fixed inset-0 z-[110] flex items-center justify-center bg-[#020912]/92 p-4"
-          role="dialog"
-          aria-modal="true"
+        <dialog
+          ref={dialogRef}
           aria-label="Product image viewer"
+          {...({ closedby: "any" } as Record<string, string>)}
+          onCancel={(event) => {
+            event.preventDefault();
+            setZoomed(false);
+          }}
+          onClick={handleBackdropClick}
+          className="lightbox-dialog fixed inset-0 m-auto flex h-[85vh] max-h-none w-[min(94vw,960px)] max-w-none items-center justify-center overflow-visible border-0 bg-transparent p-0 text-[#f7dfa4] shadow-none"
         >
           <button
             ref={closeRef}
             type="button"
             onClick={() => setZoomed(false)}
-            className="absolute right-4 top-4 z-10 grid h-11 w-11 place-items-center rounded-full border border-[#c99a42]/45 bg-[#061322] text-[#f7dfa4]"
+            className="absolute right-2 top-2 z-10 grid h-11 w-11 place-items-center rounded-full border border-[#c99a42]/45 bg-[#061322] text-[#f7dfa4]"
             aria-label="Close image viewer"
           >
             <X size={20} />
@@ -123,7 +160,7 @@ export function ProductGallery({
               <button
                 type="button"
                 onClick={() => setActive((index) => (index - 1 + images.length) % images.length)}
-                className="absolute left-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-[#c99a42]/45 bg-[#061322] text-[#f7dfa4]"
+                className="absolute left-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-[#c99a42]/45 bg-[#061322] text-[#f7dfa4]"
                 aria-label="Previous image"
               >
                 <ChevronLeft size={22} />
@@ -131,14 +168,14 @@ export function ProductGallery({
               <button
                 type="button"
                 onClick={() => setActive((index) => (index + 1) % images.length)}
-                className="absolute right-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-[#c99a42]/45 bg-[#061322] text-[#f7dfa4]"
+                className="absolute right-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-[#c99a42]/45 bg-[#061322] text-[#f7dfa4]"
                 aria-label="Next image"
               >
                 <ChevronRight size={22} />
               </button>
             </>
           )}
-        </div>
+        </dialog>
       )}
     </div>
   );
