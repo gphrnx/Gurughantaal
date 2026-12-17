@@ -1,3 +1,5 @@
+import { INDIAN_STATE_GST_CODES, type IndianState } from "@/lib/indian-states";
+
 /**
  * Pure helpers for admin forms. Kept free of React/Next imports so the parsing
  * rules used by server actions can be unit tested directly.
@@ -5,6 +7,7 @@
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const COUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,32}$/;
+export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 export function normaliseSlug(raw: string) {
   return raw
@@ -157,6 +160,33 @@ export function parseOptionalEmail(raw: string) {
   const value = raw.trim();
   if (value === "") return null;
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) ? value : undefined;
+}
+
+const VALID_GST_STATE_CODES = new Set(Object.values(INDIAN_STATE_GST_CODES));
+
+/**
+ * Normalizes and validates an optional 15-character Indian GSTIN.
+ * Returns `null` when blank, the uppercase GSTIN when valid, or `undefined` when malformed.
+ */
+export function parseOptionalGstin(raw: string): string | null | undefined {
+  const value = raw.trim().toUpperCase();
+  if (value === "") return null;
+  if (!GSTIN_PATTERN.test(value)) return undefined;
+  return VALID_GST_STATE_CODES.has(value.slice(0, 2)) ? value : undefined;
+}
+
+/**
+ * Checks that a configured GSTIN's 2-digit state prefix matches the selected
+ * seller state. Returns `true` when either value is unset.
+ */
+export function gstinMatchesSellerState(
+  gstin: string | null | undefined,
+  sellerState: string | null | undefined,
+): boolean {
+  if (!gstin || !sellerState) return true;
+  const expectedCode = INDIAN_STATE_GST_CODES[sellerState as IndianState];
+  if (!expectedCode) return false;
+  return gstin.slice(0, 2) === expectedCode;
 }
 
 export function isUuid(value: string) {

@@ -11,6 +11,7 @@ import { processPendingLowStockAlerts } from "@/lib/notifications/inventory-aler
 import { sendOrderEventEmail } from "@/lib/notifications/order-emails";
 import {
   couponDiscountValue,
+  gstinMatchesSellerState,
   isSafeLocalAssetPath,
   isUuid,
   isValidCouponCode,
@@ -20,6 +21,7 @@ import {
   parseBannerText,
   parseIstDateTime,
   parseOptionalEmail,
+  parseOptionalGstin,
   parsePinCodes,
   parsePinPrefixes,
   parsePositiveGrams,
@@ -750,6 +752,8 @@ export async function updateSettingsAction(formData: FormData) {
   if (contactEmail === undefined) redirect("/admin/settings?error=invalid_email");
   const bulkEmail = parseOptionalEmail(str(formData, "bulkEmail"));
   if (bulkEmail === undefined) redirect("/admin/settings?error=invalid_email");
+  const gstin = parseOptionalGstin(str(formData, "gstin"));
+  if (gstin === undefined) redirect("/admin/settings?error=invalid_gstin");
 
   const logoRaw = str(formData, "logoUrl");
   let logoUrl: string | null = null;
@@ -795,6 +799,10 @@ export async function updateSettingsAction(formData: FormData) {
     sellerState: str(formData, "sellerState"),
   });
 
+  if (!gstinMatchesSellerState(gstin, typeof taxConfig.seller_state === "string" ? taxConfig.seller_state : null)) {
+    redirect("/admin/settings?error=gstin_state_mismatch");
+  }
+
   const socialLinks = parseSocialLinks({
     instagram: str(formData, "socialInstagram"),
     facebook: str(formData, "socialFacebook"),
@@ -812,7 +820,7 @@ export async function updateSettingsAction(formData: FormData) {
       bulk_email: bulkEmail,
       business_address: str(formData, "businessAddress") || null,
       business_hours: str(formData, "businessHours") || null,
-      gstin: str(formData, "gstin") || null,
+      gstin,
       flat_shipping_paise: flatShippingPaise,
       free_shipping_threshold_paise: freeShippingThresholdPaise,
       min_order_paise: minOrderPaise,

@@ -98,3 +98,11 @@
   - Audited git status, remotes (`origin` at `0fe4059`), `.gitignore` (added `!.env.example` so the secret-free template is tracked while `.env.local` remains ignored), secret hygiene, dependencies (`0` high/critical vulnerabilities), CI (`.github/workflows/ci.yml`), and all 25 Supabase migrations against hosted project `wsxlrjqxtbrvhzwothlr`.
   - Executed full final regression: `lint` (0 errors), `typecheck` (0 errors), `vitest` (17 files, **111/111 passed**), `npm audit --audit-level=high` (0 vulnerabilities), `next build` (**56/56 routes**), and Playwright (`PLAYWRIGHT_BASE_URL=http://127.0.0.1:3103 npx playwright test --workers=1`: **84 passed, 12 skipped, 0 failed**).
   - Consolidated F11–F13 changes into a clean local release commit on `main` (not pushed, merged, tagged, or deployed).
+
+### Phase F13B — Owner Configuration & Supabase Production Readiness
+- **Status:** **PENDING OWNER INPUT & MANUAL DASHBOARD ACTIONS** *(Safe to begin F14 in Razorpay Test Mode; production launch & Razorpay Live Mode remain gated)*
+- **Report:** [OWNER_CONFIGURATION_SUPABASE_READINESS_AUDIT.md](file:///Users/priyanshusrivastava/Google/Gurughantaal/docs/production-readiness/OWNER_CONFIGURATION_SUPABASE_READINESS_AUDIT.md)
+- **Summary:**
+  - Audited `store_settings`, `src/lib/env.ts`, `.env.local` (status-only, no secrets exposed), policy pages, cron endpoints (`/api/cron/release-reservations`, `/api/internal/reconcile-payments`), and hosted Supabase project `wsxlrjqxtbrvhzwothlr` (Auth, advisors, and dev-data isolation: 13 `DEV-*` products/16 variants, 4 `(Sample Dev)` shipping zones, 1 test order, 13 `@example.com` test users).
+  - Added Indian 15-character GSTIN format validation (`parseOptionalGstin`) and GSTIN-to-seller-state code verification (`INDIAN_STATE_GST_CODES`, `gstinMatchesSellerState`) to `/admin/settings` and `updateSettingsAction`.
+  - Verified with `lint` (0 errors), `typecheck` (0 errors), `vitest` (17 files, **112/112 passed**), `next build` (**56/56 routes**), and Playwright (`e2e/phase-f9-admin.spec.ts`: **6/6 passed** on desktop & mobile).

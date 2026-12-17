@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   couponDiscountValue,
+  gstinMatchesSellerState,
   isSafeLocalAssetPath,
   isUuid,
   isValidCouponCode,
@@ -10,6 +11,7 @@ import {
   parseBannerText,
   parseIstDateTime,
   parseOptionalEmail,
+  parseOptionalGstin,
   parseShippingPaise,
   parseSocialLinks,
   parseTaxConfig,
@@ -95,6 +97,19 @@ describe("admin form helpers", () => {
     expect(parseOptionalEmail("")).toBeNull();
     expect(parseOptionalEmail("hello@example.com")).toBe("hello@example.com");
     expect(parseOptionalEmail("broken")).toBeUndefined();
+  });
+
+  it("validates Indian GSTIN format and seller state code alignment", () => {
+    expect(parseOptionalGstin("")).toBeNull();
+    expect(parseOptionalGstin(" 07abcde1234f1z5 ")).toBe("07ABCDE1234F1Z5");
+    expect(parseOptionalGstin("99ABCDE1234F1Z5")).toBeUndefined();
+    expect(parseOptionalGstin("INVALID")).toBeUndefined();
+
+    expect(gstinMatchesSellerState("07ABCDE1234F1Z5", "Delhi")).toBe(true);
+    expect(gstinMatchesSellerState("27ABCDE1234F1Z5", "Maharashtra")).toBe(true);
+    expect(gstinMatchesSellerState("07ABCDE1234F1Z5", "Maharashtra")).toBe(false);
+    expect(gstinMatchesSellerState(null, "Delhi")).toBe(true);
+    expect(gstinMatchesSellerState("07ABCDE1234F1Z5", null)).toBe(true);
   });
 
   it("accepts only well-formed UUIDs for storage paths", () => {

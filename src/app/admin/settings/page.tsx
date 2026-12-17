@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ExternalLink, Settings, ShieldAlert } from "lucide-react";
-import { indianStates } from "@/lib/indian-states";
+import { INDIAN_STATE_GST_CODES, indianStates } from "@/lib/indian-states";
 import { emailConfigured, env, razorpayConfigured, supabaseConfigured } from "@/lib/env";
 import { getCurrentProfile, createAuthClient } from "@/lib/supabase/auth";
 import { formatDate } from "@/lib/utils";
@@ -76,11 +76,15 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
         <p className="mt-4 rounded-lg border border-[#a33a32]/25 bg-[#a33a32]/7 px-3 py-2.5 text-xs text-[#8f322b]" role="alert">
           {params.error === "invalid_email"
             ? "Enter valid contact and bulk email addresses."
-            : params.error === "invalid_logo_url"
-              ? "The logo URL must be a complete http(s) address."
-              : params.error === "invalid_shipping"
-                ? "Shipping charge and free-shipping threshold must be valid non-negative integers."
-                : "Settings could not be saved."}
+            : params.error === "invalid_gstin"
+              ? "Enter a valid 15-character Indian GSTIN (e.g. 07ABCDE1234F1Z5) or leave blank."
+              : params.error === "gstin_state_mismatch"
+                ? "The GSTIN state code (first 2 digits) does not match the selected seller registered state."
+                : params.error === "invalid_logo_url"
+                  ? "The logo URL must be a complete http(s) address."
+                  : params.error === "invalid_shipping"
+                    ? "Shipping charge and free-shipping threshold must be valid non-negative integers."
+                    : "Settings could not be saved."}
         </p>
       )}
 
@@ -200,7 +204,9 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
               >
                 <option value="">Not configured</option>
                 {indianStates.map((st) => (
-                  <option key={st} value={st}>{st}</option>
+                  <option key={st} value={st}>
+                    {st} ({INDIAN_STATE_GST_CODES[st]})
+                  </option>
                 ))}
               </select>
               <p className="mt-1 text-[0.62rem] text-[#857b6a]">
