@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { CornerOrnaments, LotusMark, OrnamentDivider } from "@/components/brand/ornaments";
 import { FragranceCard, ProductCard } from "@/components/catalogue/fragrance-card";
+import { AnimatedTagline } from "@/components/ui/animated-tagline";
 import { Reveal } from "@/components/ui/reveal";
 import { getFragranceCatalogue } from "@/lib/catalogue";
 import { business } from "@/lib/env";
@@ -108,7 +109,10 @@ export default async function HomePage() {
             </p>
 
             <h1 className="heading-hero mt-4 !text-[clamp(2.2rem,4.1vw,3.75rem)] !leading-[1.02] !tracking-[-0.02em] text-theme-heading">
-              GURU GHANTAAL
+              GURU{" "}
+              <span className="inline-block align-baseline translate-y-[0.06em] font-bold text-[1.28em] leading-none">
+                घंटाल
+              </span>
               <br />
               SUGANDHI &amp; DHOOPBATTI
             </h1>
@@ -119,13 +123,18 @@ export default async function HomePage() {
             </div>
 
             <p className="mt-4 font-display text-[clamp(1.55rem,2.6vw,2.25rem)] font-medium leading-[1.05] text-theme-header-text">
-              Fragrances that Purify,
-              <br className="hidden sm:block" /> Calm and Connect.
+              <AnimatedTagline
+                phrases={[
+                  "REMOVE ALL KINDS OF NEGATIVITY AND BRING BLISS !!",
+                  "नकारात्मकता को पूर्णतः हटाए एवं जीवन में आनंद लाये !!",
+                ]}
+              />
+              <span className="mt-1 block text-[0.65em]">(कृपा बरसेगी)</span>
             </p>
 
             <p className="body-copy mt-4 max-w-[470px] text-[0.92rem] leading-6 sm:text-[0.98rem]">
               A curated range of traditional and contemporary aromas for your home,
-              prayers and quiet moments — created to bring a sense of stillness to
+              prayers and solitude moments — created to bring a sense of stillness to
               everyday life.
             </p>
 
@@ -154,9 +163,6 @@ export default async function HomePage() {
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#061322]/26 via-transparent to-[#061322]/8" />
               <div className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-[#f7dfa4]/15" />
-              <p className="absolute bottom-3 right-3 rounded-full bg-[#061322]/78 px-2.5 py-0.5 text-[0.55rem] uppercase tracking-[0.15em] text-[#f5e5c8]/90 backdrop-blur-sm">
-                Illustrative brand artwork
-              </p>
             </div>
             <svg
               viewBox="0 0 120 120"
