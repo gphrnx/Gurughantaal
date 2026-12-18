@@ -8,6 +8,7 @@ import { formatDate, formatINR } from "@/lib/utils";
 import {
   adjustStockAction,
   createVariantAction,
+  deleteProductAction,
   deleteProductImageAction,
   moveProductImageAction,
   updateProductAction,
@@ -118,13 +119,22 @@ export default async function AdminProductEditPage({ params, searchParams }: Pag
             {product.slug} · updated {formatDate(product.updated_at, true)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className={`badge ${product.status === "published" ? "badge-success" : product.status === "archived" ? "badge-danger" : "badge-gold"}`}>
             {product.status}
           </span>
           <Link href={`/products/${product.slug}`} target="_blank" className="btn-outline-dark !min-h-9 !px-3 !text-[0.7rem]">
             <ExternalLink size={13} /> View live
           </Link>
+          <form action={deleteProductAction}>
+            <input type="hidden" name="id" value={product.id} />
+            <ConfirmSubmitButton
+              confirmMessage={`Delete "${fragrance?.english_name || product.slug}" permanently? This cannot be undone.`}
+              className="btn-outline-dark !min-h-9 !border-[#a33a32]/35 !px-3 !text-[0.7rem] !text-[#8b322b] hover:!bg-[#a33a32]/8"
+            >
+              <Trash2 size={13} /> Delete
+            </ConfirmSubmitButton>
+          </form>
         </div>
       </div>
 

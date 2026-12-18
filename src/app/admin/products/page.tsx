@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Eye, Pencil, Plus, Search, ShoppingBag } from "lucide-react";
+import { Eye, Pencil, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
+import { ConfirmSubmitButton } from "@/components/admin/confirm-submit-button";
 import { createAuthClient } from "@/lib/supabase/auth";
 import { formatDate, formatINR } from "@/lib/utils";
-import { setProductStatusAction, toggleFeaturedAction } from "../actions";
+import { deleteProductAction, setProductStatusAction, toggleFeaturedAction } from "../actions";
 
 export const metadata = { title: "Products" };
 
@@ -88,19 +89,27 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
 
       {params.saved && (
         <p className="mt-4 rounded-lg border border-[#2f6b4f]/25 bg-[#2f6b4f]/8 px-3 py-2.5 text-xs text-[#285b43]" role="status">
-          Product updated.
+          {params.saved === "deleted" ? "Product deleted." : "Product updated."}
         </p>
       )}
       {params.error && (
         <p className="mt-4 rounded-lg border border-[#a33a32]/25 bg-[#a33a32]/7 px-3 py-2.5 text-xs text-[#8f322b]" role="alert">
           {params.error === "not_publishable"
             ? "This product needs at least one active variant with a verified price above zero before it can be published."
-            : "The product could not be updated. Please try again."}
+            : params.error === "in_use"
+              ? "This product has existing orders or reservations and cannot be deleted. Archive or unpublish it instead."
+              : params.error === "has_inventory_history"
+                ? "This product has stock movement history and cannot be deleted. Archive or unpublish it instead."
+                : params.error === "delete_failed"
+                  ? "The product could not be deleted. Please try again."
+                  : params.error === "missing_product"
+                    ? "Product not found."
+                    : "The product could not be updated. Please try again."}
         </p>
       )}
 
       <form className="mt-5 flex flex-wrap items-end gap-2" method="get">
-        <div className="min-w-[220px] flex-1">
+        <div className="w-full sm:min-w-[220px] sm:flex-1">
           <label htmlFor="product-search" className="field-label">Search</label>
           <div className="relative">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8b631f]" />
@@ -183,12 +192,21 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
                         {product.featured ? "Unfeature" : "Feature"}
                       </button>
                     </form>
-                    <form action={setProductStatusAction} className="ml-auto">
+                    <form action={setProductStatusAction}>
                       <input type="hidden" name="id" value={product.id} />
                       <input type="hidden" name="status" value={product.status === "published" ? "draft" : "published"} />
                       <button type="submit" className="text-xs font-semibold text-[#8b631f]">
                         {product.status === "published" ? "Unpublish" : "Publish"}
                       </button>
+                    </form>
+                    <form action={deleteProductAction} className="ml-auto">
+                      <input type="hidden" name="id" value={product.id} />
+                      <ConfirmSubmitButton
+                        confirmMessage={`Delete "${fragrance?.english_name || product.slug}" permanently? This cannot be undone.`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#8b322b] hover:text-[#5f1f1a]"
+                      >
+                        <Trash2 size={13} /> Delete
+                      </ConfirmSubmitButton>
                     </form>
                   </div>
                 </article>
@@ -270,6 +288,15 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
                           <button type="submit" className="text-[0.68rem] font-semibold text-[#8b631f] hover:text-[#061322]">
                             {product.status === "published" ? "Unpublish" : "Publish"}
                           </button>
+                        </form>
+                        <form action={deleteProductAction}>
+                          <input type="hidden" name="id" value={product.id} />
+                          <ConfirmSubmitButton
+                            confirmMessage={`Delete "${fragrance?.english_name || product.slug}" permanently? This cannot be undone.`}
+                            className="inline-flex items-center gap-1 text-[0.68rem] font-semibold text-[#8b322b] hover:text-[#5f1f1a]"
+                          >
+                            <Trash2 size={13} /> Delete
+                          </ConfirmSubmitButton>
                         </form>
                       </div>
                     </td>

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, LogOut, ShieldAlert, Store } from "lucide-react";
+import { LogOut, ShieldAlert, Store } from "lucide-react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { BrandLogo } from "@/components/brand/logo";
 import { LotusMark } from "@/components/brand/ornaments";
@@ -34,42 +34,39 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   return (
     <div className="min-h-screen bg-[#f6ecd8]">
       <div className="mx-auto grid min-h-screen max-w-[1600px] lg:grid-cols-[250px_1fr]">
-        <aside className="border-b border-[#c99a42]/25 bg-[#fff9ec] px-4 py-4 lg:border-b-0 lg:border-r">
+        <aside className="flex flex-col border-b border-[#c99a42]/25 bg-[#fff9ec] px-4 py-3.5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r lg:py-4">
           <div className="flex items-center justify-between gap-2">
             <BrandLogo variant="mark" />
             <span className="rounded-full border border-[#c99a42]/40 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-[#7a561d]">
               Admin
             </span>
           </div>
-          <div className="mt-4 rounded-lg border border-[#c99a42]/25 bg-[#f7ecd5] p-3">
-            <p className="truncate text-[0.78rem] font-semibold text-[#061322]">{name}</p>
-            <p className="truncate text-[0.65rem] text-[#7b745f]">{role}</p>
-          </div>
-          <AdminNav isSuperAdmin={context.isSuperAdmin} />
-          <div className="mt-4 space-y-1 border-t border-[#b98b43]/25 pt-3">
-            <Link
-              href="/"
-              className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-[0.78rem] text-[#5c5548] hover:bg-[#c99a42]/10 hover:text-[#061322]"
-            >
-              <Store size={15} className="text-[#8b631f]" /> View storefront
-            </Link>
-            <form action="/auth/signout" method="post">
-              <button
-                type="submit"
-                className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-[0.78rem] text-[#8b322b] hover:bg-[#a33a32]/8"
-              >
-                <LogOut size={15} /> Sign out
-              </button>
-            </form>
-          </div>
+          <AdminNav
+            isSuperAdmin={context.isSuperAdmin}
+            userName={name}
+            userRole={role}
+            footer={
+              <>
+                <Link
+                  href="/"
+                  className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-[0.78rem] text-[#5c5548] hover:bg-[#c99a42]/10 hover:text-[#061322]"
+                >
+                  <Store size={15} className="text-[#8b631f]" /> View storefront
+                </Link>
+                <form action="/auth/signout" method="post">
+                  <button
+                    type="submit"
+                    className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-[0.78rem] text-[#8b322b] hover:bg-[#a33a32]/8"
+                  >
+                    <LogOut size={15} /> Sign out
+                  </button>
+                </form>
+              </>
+            }
+          />
         </aside>
 
         <main className="min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
-          <div className="mb-4 flex items-center justify-between gap-3 lg:hidden">
-            <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6f5a36]">
-              <ArrowLeft size={14} /> Storefront
-            </Link>
-          </div>
           {children}
         </main>
       </div>

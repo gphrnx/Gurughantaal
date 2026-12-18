@@ -24,6 +24,7 @@ export type OrderRecord = {
   email: string;
   phone: string;
   payment_status: PaymentStatus;
+  payment_method?: string;
   fulfilment_status: FulfilmentStatus;
   reconciliation_required?: boolean;
   subtotal_paise: number;
@@ -133,7 +134,7 @@ export type OrderRecord = {
     | null;
 };
 
-const ORDER_SELECT = `id, order_number, user_id, customer_name, email, phone, payment_status,
+const ORDER_SELECT = `id, order_number, user_id, customer_name, email, phone, payment_status, payment_method,
   fulfilment_status, reconciliation_required, subtotal_paise, discount_paise, tax_paise, shipping_paise, total_paise,
   coupon_code, customer_note, billing_address, placed_at, paid_at, cancelled_at,
   cancellation_requested_at, cancellation_reason, cancellation_request_status, cancellation_reviewed_at,

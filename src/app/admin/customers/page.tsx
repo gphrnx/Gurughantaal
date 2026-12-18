@@ -101,7 +101,7 @@ export default async function AdminCustomersPage({ searchParams }: { searchParam
       </div>
 
       <form className="mt-5 flex flex-wrap items-end gap-2" method="get">
-        <div className="min-w-[240px] flex-1">
+        <div className="w-full sm:min-w-[240px] sm:flex-1">
           <label htmlFor="customer-search" className="field-label">Search</label>
           <div className="relative">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8b631f]" />

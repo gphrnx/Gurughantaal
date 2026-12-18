@@ -57,6 +57,7 @@ export const checkoutSchema = z
     idempotencyKey: z.string().min(16).max(100),
     guestSessionId: z.string().min(16).max(128).optional().nullable(),
     expectedTotalPaise: z.number().int().min(0).max(2147483647).optional().nullable(),
+    paymentMethod: z.enum(["razorpay", "cod"]).optional().default("razorpay"),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -104,6 +105,7 @@ export const checkoutFormSchema = z
     address: checkoutAddressSchema,
     billingSameAsShipping: z.boolean().default(true),
     billingAddress: checkoutAddressSchema.optional(),
+    paymentMethod: z.enum(["razorpay", "cod"]).default("razorpay"),
     consent: z.literal(true, { message: "Please accept the terms and policies." }),
   })
   .superRefine((data, ctx) => {

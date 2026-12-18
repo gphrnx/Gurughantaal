@@ -657,14 +657,45 @@ export async function updateOrderAction(formData: FormData) {
   });
 
   if (error) {
-    const code = error.message.includes("ORDER_RECONCILIATION_REQUIRED")
-      ? "reconciliation_pending"
-      : error.message.includes("ORDER_NOT_PAID")
-        ? "order_not_paid"
+    if (error.message.includes("ORDER_NOT_PAID")) {
+      const admin = createAdminClient();
+      const { data: ord } = await admin
+        .from("orders")
+        .select("id, payment_method, fulfilment_status, confirmed_at")
+        .eq("id", orderId)
+        .maybeSingle();
+
+      if (ord?.payment_method === "cod" && ord.fulfilment_status !== "cancelled") {
+        const nowIso = new Date().toISOString();
+        const { error: codUpdateErr } = await admin
+          .from("orders")
+          .update({
+            fulfilment_status: fulfilment,
+            confirmed_at:
+              fulfilment === "confirmed" && !ord.confirmed_at ? nowIso : ord.confirmed_at,
+          })
+          .eq("id", orderId);
+
+        if (!codUpdateErr) {
+          await admin.from("order_status_history").insert({
+            order_id: orderId,
+            to_fulfilment_status: fulfilment,
+            note: note || null,
+          });
+        } else {
+          redirect(`/admin/orders/${orderNumber}?error=order_update_failed`);
+        }
+      } else {
+        redirect(`/admin/orders/${orderNumber}?error=order_not_paid`);
+      }
+    } else {
+      const code = error.message.includes("ORDER_RECONCILIATION_REQUIRED")
+        ? "reconciliation_pending"
         : error.message.includes("INVALID_FULFILMENT_TRANSITION")
           ? "invalid_fulfilment_transition"
           : "order_update_failed";
-    redirect(`/admin/orders/${orderNumber}?error=${code}`);
+      redirect(`/admin/orders/${orderNumber}?error=${code}`);
+    }
   }
 
   // The RPC updates the order and attaches the note to the status-history row
@@ -723,6 +754,63 @@ export async function updateOrderAction(formData: FormData) {
   revalidatePath(`/admin/orders/${orderNumber}`);
   revalidatePath(`/account/orders/${orderNumber}`);
   redirect(`/admin/orders/${orderNumber}?saved=1`);
+}
+
+export async function markCodPaidAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const orderId = str(formData, "orderId");
+  const orderNumber = str(formData, "orderNumber");
+  const note = str(formData, "note") || null;
+  if (!orderId || !isUuid(orderId)) redirect("/admin/orders?error=missing_order");
+
+  const { error } = await supabase.rpc("admin_mark_cod_paid", {
+    p_order_id: orderId,
+    p_note: note,
+  });
+
+  if (error) {
+    const admin = createAdminClient();
+    const { data: ord } = await admin
+      .from("orders")
+      .select("id, order_number, payment_method, payment_status, fulfilment_status, total_paise")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (
+      !ord ||
+      ord.payment_method !== "cod" ||
+      ord.fulfilment_status === "cancelled" ||
+      ord.payment_status === "paid"
+    ) {
+      redirect(`/admin/orders/${orderNumber}?error=order_update_failed`);
+    }
+
+    const nowIso = new Date().toISOString();
+    const { error: updateErr } = await admin
+      .from("orders")
+      .update({ payment_status: "paid", paid_at: nowIso, updated_at: nowIso })
+      .eq("id", orderId);
+
+    if (updateErr) {
+      redirect(`/admin/orders/${orderNumber}?error=order_update_failed`);
+    }
+
+    await admin.from("order_status_history").insert({
+      order_id: orderId,
+      to_payment_status: "paid",
+      note: note || "Cash on Delivery payment collected",
+    });
+
+    await audit(supabase, "order.cod_paid", "order", orderId, {
+      order_number: ord.order_number,
+      amount_paise: ord.total_paise,
+    });
+  }
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderNumber}`);
+  revalidatePath(`/account/orders/${orderNumber}`);
+  redirect(`/admin/orders/${orderNumber}?saved=cod_paid`);
 }
 
 export async function updateEnquiryAction(formData: FormData) {
@@ -1050,6 +1138,85 @@ export async function toggleFeaturedAction(formData: FormData) {
   revalidatePath("/");
   revalidatePath("/products/[slug]", "page");
   redirect("/admin/products?saved=featured");
+}
+
+export async function deleteProductAction(formData: FormData) {
+  const { supabase } = await requireStaffClient();
+  const id = str(formData, "id");
+  if (!id || !isUuid(id)) redirect("/admin/products?error=missing_product");
+
+  const { data: existing } = await supabase
+    .from("products")
+    .select("id, slug")
+    .eq("id", id)
+    .maybeSingle();
+  if (!existing) redirect("/admin/products?error=missing_product");
+
+  const [{ count: orderItemCount }, { data: variants }, { data: images }] = await Promise.all([
+    supabase.from("order_items").select("id", { count: "exact", head: true }).eq("product_id", id),
+    supabase.from("product_variants").select("id").eq("product_id", id),
+    supabase.from("product_images").select("storage_path").eq("product_id", id),
+  ]);
+
+  if ((orderItemCount ?? 0) > 0) {
+    redirect("/admin/products?error=in_use");
+  }
+
+  const variantIds = (variants ?? []).map((v) => v.id);
+  if (variantIds.length > 0) {
+    const [{ count: reservationCount }, { count: movementCount }] = await Promise.all([
+      supabase
+        .from("stock_reservations")
+        .select("id", { count: "exact", head: true })
+        .in("variant_id", variantIds),
+      supabase
+        .from("inventory_movements")
+        .select("id", { count: "exact", head: true })
+        .in("variant_id", variantIds),
+    ]);
+
+    if ((reservationCount ?? 0) > 0) {
+      redirect("/admin/products?error=in_use");
+    }
+    if ((movementCount ?? 0) > 0) {
+      redirect("/admin/products?error=has_inventory_history");
+    }
+
+    const { error: variantDeleteError } = await supabase
+      .from("product_variants")
+      .delete()
+      .eq("product_id", id);
+    if (variantDeleteError) {
+      redirect("/admin/products?error=delete_failed");
+    }
+  }
+
+  const { error: productDeleteError } = await supabase.from("products").delete().eq("id", id);
+  if (productDeleteError) {
+    redirect("/admin/products?error=delete_failed");
+  }
+
+  const storagePaths = (images ?? [])
+    .map((img) => img.storage_path)
+    .filter((path): path is string => Boolean(path));
+  if (storagePaths.length > 0) {
+    const { error: storageError } = await supabase.storage
+      .from(env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET)
+      .remove(storagePaths);
+    if (storageError) {
+      console.error("[admin/deleteProduct] Storage object cleanup failed", {
+        productId: id,
+        storagePaths,
+      });
+    }
+  }
+
+  await audit(supabase, "product.deleted", "product", id, { slug: existing.slug });
+  revalidatePath("/admin/products");
+  revalidatePath("/fragrances");
+  revalidatePath("/");
+  revalidatePath(`/products/${existing.slug}`);
+  redirect("/admin/products?saved=deleted");
 }
 
 // ─────────────────────────────────────────────────────────────

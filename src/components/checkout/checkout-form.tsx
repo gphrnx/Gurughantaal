@@ -9,6 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertTriangle,
   ArrowLeft,
+  Banknote,
   Check,
   CreditCard,
   Loader2,
@@ -52,6 +53,7 @@ type CheckoutResponse = {
   currentTotalPaise?: number;
   orderNumber?: string;
   accessToken?: string;
+  paymentMethod?: "razorpay" | "cod";
   amountPaise?: number;
   razorpayOrderId?: string;
   keyId?: string | null;
@@ -110,6 +112,9 @@ export function CheckoutForm({
   );
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(defaultSaved?.id ?? null);
   const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState<"razorpay" | "cod">(
+    paymentsEnabled ? "razorpay" : "cod",
+  );
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [couponError, setCouponError] = useState("");
@@ -160,6 +165,7 @@ export function CheckoutForm({
         postalCode: defaultSaved?.postal_code || "",
       },
       billingSameAsShipping: true,
+      paymentMethod: paymentsEnabled ? "razorpay" : "cod",
       consent: false as true,
     },
   });
@@ -448,6 +454,14 @@ export function CheckoutForm({
         setSubmitError(data.message || "We could not create your order. Please try again.");
         return;
       }
+      if (data.paymentMethod === "cod") {
+        clearCart();
+        clearCoupon();
+        router.push(
+          `/orders/${data.orderNumber}?token=${encodeURIComponent(data.accessToken || "")}&confirmed=1`,
+        );
+        return;
+      }
       await openRazorpay(data);
     } catch {
       setSubmitError("Network error. Please check your connection and try again.");
@@ -502,8 +516,7 @@ export function CheckoutForm({
       )}
       {storeReady && !paymentsEnabled && (
         <Notice tone="warning">
-          Online payments are not enabled yet. No order can be placed and no payment can be
-          taken. Please contact us if you would like to enquire about an order.
+          Online payments are currently unavailable. You can still place your order using Cash on Delivery.
         </Notice>
       )}
       {submitError && <Notice tone="error">{submitError}</Notice>}
@@ -879,9 +892,87 @@ export function CheckoutForm({
             </div>
           </dl>
 
+          <div className="mt-4 space-y-2 border-t border-[#b98b43]/25 pt-4">
+            <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-[#7a561d]">
+              Payment method
+            </p>
+            <label
+              className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition ${
+                !paymentsEnabled
+                  ? "cursor-not-allowed border-[#c99a42]/20 bg-white/40 opacity-55"
+                  : paymentMethod === "razorpay"
+                    ? "border-[#8b631f] bg-[#fff9ec]"
+                    : "border-[#c99a42]/30 bg-white/60 hover:border-[#c99a42]"
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethodRadio"
+                value="razorpay"
+                disabled={!paymentsEnabled}
+                checked={paymentMethod === "razorpay"}
+                onChange={() => {
+                  setPaymentMethod("razorpay");
+                  setValue("paymentMethod", "razorpay");
+                }}
+                className="mt-0.5 h-3.5 w-3.5 accent-[#8b631f]"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 font-semibold text-[#061322]">
+                  <CreditCard size={13} className="text-[#8b631f]" /> Pay Online (Razorpay)
+                </span>
+                <span className="mt-0.5 block text-[0.68rem] text-[#6b5f4c]">
+                  {paymentsEnabled
+                    ? "UPI, Cards, Netbanking & Wallets"
+                    : "Currently unavailable"}
+                </span>
+              </span>
+            </label>
+
+            <label
+              className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition ${
+                paymentMethod === "cod"
+                  ? "border-[#8b631f] bg-[#fff9ec]"
+                  : "border-[#c99a42]/30 bg-white/60 hover:border-[#c99a42]"
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethodRadio"
+                value="cod"
+                checked={paymentMethod === "cod"}
+                onChange={() => {
+                  setPaymentMethod("cod");
+                  setValue("paymentMethod", "cod");
+                }}
+                className="mt-0.5 h-3.5 w-3.5 accent-[#8b631f]"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 font-semibold text-[#061322]">
+                  <Banknote size={13} className="text-[#8b631f]" /> Cash on Delivery (COD)
+                </span>
+                <span className="mt-0.5 block text-[0.68rem] text-[#6b5f4c]">
+                  Pay in cash when your order arrives
+                </span>
+              </span>
+            </label>
+          </div>
+
           <button type="submit" disabled={disabled || isSubmitting || paying} className="btn-gold mt-4 w-full disabled:cursor-not-allowed disabled:opacity-50">
-            {isSubmitting || paying ? <Loader2 size={16} className="animate-spin" /> : <Lock size={16} />}
-            {isSubmitting || paying ? "Starting secure payment…" : "Pay Securely"}
+            {isSubmitting || paying ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : paymentMethod === "cod" ? (
+              <Banknote size={16} />
+            ) : (
+              <Lock size={16} />
+            )}
+            {isSubmitting || paying
+              ? paymentMethod === "cod"
+                ? "Placing order…"
+                : "Starting secure payment…"
+              : paymentMethod === "cod"
+                ? "Place COD Order"
+                : "Pay Securely"}
           </button>
 
           {pendingOrder && (
@@ -894,18 +985,33 @@ export function CheckoutForm({
           )}
 
           <div className="mt-4 space-y-2 text-[0.68rem] leading-4 text-[#766b59]">
-            <p className="flex items-start gap-2">
-              <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
-              Payment is processed by Razorpay. Vasudhaiva never stores card or UPI credentials.
-            </p>
-            <p className="flex items-start gap-2">
-              <CreditCard size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
-              The server verifies the payment signature and captured amount before confirming the order.
-            </p>
-            <p className="flex items-start gap-2">
-              <Check size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
-              Stock is reserved while you pay, then released if payment is not completed in time.
-            </p>
+            {paymentMethod === "cod" ? (
+              <>
+                <p className="flex items-start gap-2">
+                  <Banknote size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
+                  Pay {formatINR(total)} in cash when your order is delivered to your address.
+                </p>
+                <p className="flex items-start gap-2">
+                  <Check size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
+                  Your order is confirmed immediately and prepared for dispatch.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="flex items-start gap-2">
+                  <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
+                  Payment is processed by Razorpay. Vasudhaiva never stores card or UPI credentials.
+                </p>
+                <p className="flex items-start gap-2">
+                  <CreditCard size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
+                  The server verifies the payment signature and captured amount before confirming the order.
+                </p>
+                <p className="flex items-start gap-2">
+                  <Check size={14} className="mt-0.5 shrink-0 text-[#8b631f]" />
+                  Stock is reserved while you pay, then released if payment is not completed in time.
+                </p>
+              </>
+            )}
           </div>
         </aside>
       </form>

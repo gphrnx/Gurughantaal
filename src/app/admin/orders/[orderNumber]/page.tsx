@@ -8,6 +8,7 @@ import { razorpayConfigured } from "@/lib/env";
 import { formatDate, formatINR } from "@/lib/utils";
 import {
   cancelOrderAction,
+  markCodPaidAction,
   refundOrderAction,
   resolveCancellationRequestAction,
   restockReturnedItemAction,
@@ -28,6 +29,7 @@ type AdminOrder = {
   email: string;
   phone: string;
   payment_status: string;
+  payment_method?: string;
   fulfilment_status: string;
   reconciliation_required?: boolean;
   reconciliation_reason?: string | null;
@@ -191,7 +193,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
   const { data } = await supabase
     .from("orders")
     .select(
-      `id, order_number, customer_name, email, phone, payment_status, fulfilment_status,
+      `id, order_number, customer_name, email, phone, payment_status, payment_method, fulfilment_status,
        reconciliation_required, reconciliation_reason,
        subtotal_paise, discount_paise, tax_paise, shipping_paise, total_paise, coupon_code,
        customer_note, billing_address, placed_at, paid_at, cancelled_at, cancellation_source,
@@ -316,6 +318,9 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {order.payment_method === "cod" && (
+            <span className="badge badge-gold">Cash on Delivery</span>
+          )}
           <span className={`badge ${order.payment_status === "paid" ? "badge-success" : order.payment_status === "failed" ? "badge-danger" : "badge-gold"}`}>
             {order.payment_status}
           </span>
@@ -822,9 +827,34 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
               </p>
             )}
 
+            {order.payment_method === "cod" &&
+              order.payment_status === "pending" &&
+              order.fulfilment_status !== "cancelled" && (
+                <form action={markCodPaidAction} className="mt-4 space-y-2 border-t border-[#b98b43]/20 pt-3">
+                  <input type="hidden" name="orderId" value={order.id} />
+                  <input type="hidden" name="orderNumber" value={order.order_number} />
+                  <div>
+                    <label htmlFor="cod-note" className="field-label">Collection note (optional)</label>
+                    <input
+                      id="cod-note"
+                      name="note"
+                      className="field !min-h-[38px]"
+                      placeholder="Cash collected by courier"
+                    />
+                  </div>
+                  <ConfirmSubmitButton
+                    confirmMessage={`Mark Cash on Delivery order ${order.order_number} (${formatINR(order.total_paise)}) as Paid?`}
+                    className="btn-gold w-full !min-h-9 !text-[0.7rem]"
+                  >
+                    Mark Cash Collected (Paid)
+                  </ConfirmSubmitButton>
+                </form>
+              )}
+
             <p className="mt-3 text-[0.62rem] leading-4 text-[#857b6a]">
-              Payment status cannot be edited here. Captures come from verified Razorpay events
-              and refunds from the verified refund flow.
+              {order.payment_method === "cod"
+                ? "Cash on Delivery orders start pending and can be marked Paid once cash is collected."
+                : "Payment status cannot be edited here. Captures come from verified Razorpay events and refunds from the verified refund flow."}
             </p>
           </section>
 

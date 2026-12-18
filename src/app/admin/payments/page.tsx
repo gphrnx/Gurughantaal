@@ -331,7 +331,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
 
       <form className="mt-4 flex flex-wrap items-end gap-2" method="get">
         <input type="hidden" name="tab" value={activeTab} />
-        <div className="min-w-[220px] flex-1">
+        <div className="w-full sm:min-w-[220px] sm:flex-1">
           <label htmlFor="payment-search" className="field-label">Search</label>
           <div className="relative">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8b631f]" />
@@ -371,7 +371,56 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
       </form>
 
       {activeTab === "payments" && (
-        <div className="mt-5 overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec]">
+        <>
+          <div className="mt-5 space-y-3 md:hidden">
+            {payments.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#c99a42]/40 bg-[#fff9ec] p-6 text-center text-sm text-[#6c6253]">
+                No payment records match your filter.
+              </div>
+            ) : (
+              payments.map((p) => {
+                const ord = Array.isArray(p.orders) ? p.orders[0] : p.orders;
+                return (
+                  <article key={p.id} className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <Link href={`/admin/orders/${ord?.order_number}`} className="font-semibold text-[#061322] hover:text-[#8b631f]">
+                          {ord?.order_number || p.order_id}
+                        </Link>
+                        <p className="text-[0.7rem] text-[#7b745f]">{formatDate(p.created_at, true)}</p>
+                      </div>
+                      <span className={`badge shrink-0 ${p.status === "paid" ? "badge-success" : p.status === "failed" ? "badge-danger" : "badge-gold"}`}>
+                        {p.status.replaceAll("_", " ")}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-[#5c5548]">{p.method || p.initiation_status || "—"}</span>
+                      <span className="font-semibold text-[#061322]">{formatINR(p.amount_paise)}</span>
+                    </div>
+                    <div className="mt-2 space-y-1 border-t border-[#b98b43]/15 pt-2 font-mono text-[0.68rem] text-[#5c5548]">
+                      <p className="truncate">Ord: {p.provider_order_id || "—"}</p>
+                      <p className="truncate">Pay: {p.provider_payment_id || "—"}</p>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                      {p.signature_verified ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-[#285b43]">
+                          <ShieldCheck size={14} /> Verified
+                        </span>
+                      ) : (
+                        <span className="text-[#7b745f]">Pending signature</span>
+                      )}
+                    </div>
+                    {(p.error_description || p.error_code) && (
+                      <p className="mt-1.5 text-[0.68rem] text-[#8f322b]">
+                        {p.error_code ? `${p.error_code}: ` : ""}{p.error_description || ""}
+                      </p>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
+          <div className="mt-5 hidden overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] md:block">
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead>
               <tr className="border-b border-[#b98b43]/25 bg-[#f7ecd5] text-[0.65rem] uppercase tracking-[0.14em] text-[#7a561d]">
@@ -437,10 +486,53 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {activeTab === "refunds" && (
-        <div className="mt-5 overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec]">
+        <>
+          <div className="mt-5 space-y-3 md:hidden">
+            {refunds.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#c99a42]/40 bg-[#fff9ec] p-6 text-center text-sm text-[#6c6253]">
+                No refund records match your filter.
+              </div>
+            ) : (
+              refunds.map((r) => {
+                const ord = Array.isArray(r.orders) ? r.orders[0] : r.orders;
+                return (
+                  <article key={r.id} className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <Link href={`/admin/orders/${ord?.order_number}`} className="font-semibold text-[#061322] hover:text-[#8b631f]">
+                          {ord?.order_number || r.order_id}
+                        </Link>
+                        <p className="text-[0.7rem] text-[#7b745f]">
+                          {ord?.customer_name} · {formatDate(r.processed_at || r.created_at, true)}
+                        </p>
+                      </div>
+                      <span className={`badge shrink-0 ${r.status === "processed" ? "badge-success" : r.status === "failed" ? "badge-danger" : "badge-gold"}`}>
+                        {r.status}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-mono text-[0.68rem] text-[#5c5548]">{r.provider_refund_id || "—"}</span>
+                      <span className="shrink-0 font-semibold text-[#061322]">{formatINR(r.amount_paise)}</span>
+                    </div>
+                    <p className="mt-2 text-xs text-[#5c5548]">{r.reason}</p>
+                    {r.operation_state && (
+                      <p className="mt-1 text-[0.68rem] text-[#7b745f]">{r.operation_state}</p>
+                    )}
+                    {r.reconciliation_required && (
+                      <p className="mt-1 text-[0.68rem] font-medium text-[#8f322b]">
+                        Reconciliation: {r.reconciliation_reason || "Required"}
+                      </p>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
+          <div className="mt-5 hidden overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] md:block">
           <table className="w-full min-w-[780px] text-left text-xs">
             <thead>
               <tr className="border-b border-[#b98b43]/25 bg-[#f7ecd5] text-[0.65rem] uppercase tracking-[0.14em] text-[#7a561d]">
@@ -500,10 +592,46 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {activeTab === "webhooks" && (
-        <div className="mt-5 overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec]">
+        <>
+          <div className="mt-5 space-y-3 md:hidden">
+            {webhooks.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#c99a42]/40 bg-[#fff9ec] p-6 text-center text-sm text-[#6c6253]">
+                No webhook events recorded yet.
+              </div>
+            ) : (
+              webhooks.map((ev) => (
+                <article key={ev.id} className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#061322]">{ev.event_type}</p>
+                      <p className="truncate font-mono text-[0.65rem] text-[#7b745f]">{ev.event_id}</p>
+                    </div>
+                    <span className={`badge shrink-0 ${ev.processing_status === "processed" ? "badge-success" : ev.processing_status === "failed" ? "badge-danger" : "badge-gold"}`}>
+                      {ev.processing_status}
+                    </span>
+                  </div>
+                  <div className="mt-2 space-y-1 font-mono text-[0.68rem] text-[#5c5548]">
+                    <p className="truncate">Ord: {ev.provider_order_id || "—"}</p>
+                    <p className="truncate">Pay: {ev.provider_payment_id || "—"}</p>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#b98b43]/15 pt-2 text-xs">
+                    {ev.signature_verified ? (
+                      <span className="inline-flex items-center gap-1 text-[#285b43]"><CheckCircle2 size={14} /> Valid</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[#8f322b]"><XCircle size={14} /> Invalid</span>
+                    )}
+                    <span className="text-[0.68rem] text-[#7b745f]">{formatDate(ev.created_at, true)}</span>
+                  </div>
+                  {ev.error_message && <p className="mt-1.5 text-[0.68rem] text-[#8f322b]">{ev.error_message}</p>}
+                </article>
+              ))
+            )}
+          </div>
+          <div className="mt-5 hidden overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] md:block">
           <table className="w-full min-w-[780px] text-left text-xs">
             <thead>
               <tr className="border-b border-[#b98b43]/25 bg-[#f7ecd5] text-[0.65rem] uppercase tracking-[0.14em] text-[#7a561d]">
@@ -553,10 +681,58 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {activeTab === "notifications" && (
-        <div className="mt-5 overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec]">
+        <>
+          <div className="mt-5 space-y-3 md:hidden">
+            {notifications.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#c99a42]/40 bg-[#fff9ec] p-6 text-center text-sm text-[#6c6253]">
+                No email notifications logged yet.
+              </div>
+            ) : (
+              notifications.map((n) => {
+                const ord = Array.isArray(n.orders) ? n.orders[0] : n.orders;
+                return (
+                  <article key={n.id} className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#061322]">{n.template.replaceAll("_", " ")}</p>
+                        <p className="truncate font-mono text-[0.65rem] text-[#7b745f]">{n.event_key}</p>
+                      </div>
+                      <span className={`badge shrink-0 ${n.status === "sent" ? "badge-success" : n.status === "failed" ? "badge-danger" : "badge-gold"}`}>
+                        {n.status}
+                      </span>
+                    </div>
+                    <div className="mt-2 text-xs text-[#5c5548]">
+                      <p className="truncate">{n.recipient}</p>
+                      {ord?.order_number && (
+                        <Link href={`/admin/orders/${ord.order_number}`} className="text-[0.7rem] font-semibold text-[#8b631f] hover:underline">
+                          {ord.order_number}
+                        </Link>
+                      )}
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#b98b43]/15 pt-2 text-[0.7rem] text-[#7b745f]">
+                      <span>Attempts: {n.attempts}</span>
+                      <span>{n.sent_at ? formatDate(n.sent_at, true) : formatDate(n.created_at, true)}</span>
+                    </div>
+                    {n.last_error && <p className="mt-1.5 text-[0.68rem] text-[#8f322b]">{n.last_error}</p>}
+                    {n.status !== "sent" && n.order_id && (
+                      <form action={retryNotificationAction} className="mt-2.5">
+                        <input type="hidden" name="notificationId" value={n.id} />
+                        <input type="hidden" name="returnTo" value="/admin/payments?tab=notifications" />
+                        <button type="submit" className="btn-outline-dark !min-h-8 !px-3 !py-1 !text-[0.68rem]">
+                          <RefreshCw size={12} /> Retry
+                        </button>
+                      </form>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
+          <div className="mt-5 hidden overflow-x-auto rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] md:block">
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead>
               <tr className="border-b border-[#b98b43]/25 bg-[#f7ecd5] text-[0.65rem] uppercase tracking-[0.14em] text-[#7a561d]">
@@ -621,6 +797,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

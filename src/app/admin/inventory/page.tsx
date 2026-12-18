@@ -998,7 +998,49 @@ export default async function AdminInventoryPage({ searchParams }: { searchParam
             <p className="mt-6 text-sm text-[#5c5548]">No inventory movements found for these filters.</p>
           ) : (
             <>
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-4 space-y-3 md:hidden">
+                {filteredMovements.map((m) => {
+                  const v = first(m.product_variants);
+                  const p = first(v?.products);
+                  const f = first(p?.fragrances);
+                  const actor = m.created_by ? actorMap.get(m.created_by) : null;
+                  return (
+                    <article key={m.id} className="rounded-xl border border-[#c99a42]/25 bg-[#fdf6e8] p-3.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[#061322]">{f?.english_name || v?.sku}</p>
+                          <p className="truncate font-mono text-[0.65rem] text-[#7b745f]">
+                            {v?.sku} · {v?.pack_label}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 text-sm font-semibold ${
+                            m.delta > 0 ? "text-[#2f6b4f]" : "text-[#8b322b]"
+                          }`}
+                        >
+                          {m.delta > 0 ? "+" : ""}
+                          {m.delta}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="badge badge-gold">{m.reason.replaceAll("_", " ")}</span>
+                        <span className="text-[#061322]">
+                          Physical: {m.stock_before !== null ? `${m.stock_before} → ` : ""}{m.stock_after}
+                          {m.stock_reserved_before !== null && m.stock_reserved_after !== null
+                            ? ` · Res: ${m.stock_reserved_before} → ${m.stock_reserved_after}`
+                            : ""}
+                        </span>
+                      </div>
+                      {m.note && <p className="mt-1.5 text-[#5c5548]">{m.note}</p>}
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#b98b43]/15 pt-1.5 text-[0.68rem] text-[#7b745f]">
+                        <span>{actor ? actor.name : m.created_by ? m.created_by.slice(0, 8) : "System"}</span>
+                        <span>{formatDate(m.created_at, true)}</span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="mt-4 hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[820px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#b98b43]/25 text-[0.65rem] uppercase tracking-wider text-[#7b745f]">

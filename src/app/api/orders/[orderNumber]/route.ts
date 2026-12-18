@@ -54,6 +54,7 @@ export async function GET(
         cancellationRequestStatus: order.cancellation_request_status ?? null,
         cancellationReviewedAt: order.cancellation_reviewed_at ?? null,
         paymentStatus: order.payment_status,
+        paymentMethod: order.payment_method ?? "razorpay",
         fulfilmentStatus: order.fulfilment_status,
         reconciliationRequired: Boolean(order.reconciliation_required),
         customerName: order.customer_name,

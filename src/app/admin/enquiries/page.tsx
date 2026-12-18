@@ -74,7 +74,7 @@ export default async function AdminEnquiriesPage({ searchParams }: { searchParam
       )}
 
       <form className="mt-5 flex flex-wrap items-end gap-2" method="get">
-        <div className="min-w-[220px] flex-1">
+        <div className="w-full sm:min-w-[220px] sm:flex-1">
           <label htmlFor="enquiry-search" className="field-label">Search</label>
           <div className="relative">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8b631f]" />

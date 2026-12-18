@@ -146,13 +146,13 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg border border-[#c99a42]/35 bg-[#fff9ec] p-1 text-xs">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#c99a42]/35 bg-[#fff9ec] p-1 text-xs">
             <Calendar size={13} className="ml-1.5 text-[#8b631f]" />
             {DAY_WINDOWS.map((w) => (
               <Link
                 key={w}
                 href={`/admin?days=${w}`}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                className={`inline-flex min-h-8 items-center rounded-md px-2.5 py-1 font-semibold transition ${
                   days === w
                     ? "bg-[#0b2038] text-[#f7dfa4]"
                     : "text-[#5c5548] hover:bg-[#c99a42]/12"
@@ -349,13 +349,13 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
                     href={`/admin/orders/${order.order_number}`}
                     className="flex flex-wrap items-center justify-between gap-2 py-3 transition hover:text-[#8b631f]"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-[#061322]">{order.order_number}</p>
-                      <p className="text-[0.7rem] text-[#7b745f]">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[#061322]">{order.order_number}</p>
+                      <p className="truncate text-[0.7rem] text-[#7b745f]">
                         {order.customer_name} · {formatDate(order.placed_at, true)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className={`badge ${order.payment_status === "paid" ? "badge-success" : order.payment_status === "failed" ? "badge-danger" : "badge-gold"}`}>
                         {order.payment_status}
                       </span>
@@ -421,11 +421,13 @@ function Metric({
   href: string;
 }) {
   return (
-    <Link href={href} className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4 transition hover:border-[#c99a42]">
-      <span className="flex items-center gap-2 text-[0.66rem] uppercase tracking-wider text-[#7b745f]">
-        <Icon size={14} className="text-[#8b631f]" /> {label}
-      </span>
-      <p className="mt-1.5 font-display text-3xl text-[#061322]">{value}</p>
+    <Link href={href} className="flex flex-col justify-between rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4 transition hover:border-[#c99a42]">
+      <div>
+        <span className="flex items-center gap-2 text-[0.66rem] uppercase tracking-wider text-[#7b745f]">
+          <Icon size={14} className="text-[#8b631f]" /> {label}
+        </span>
+        <p className="mt-1.5 font-display text-3xl text-[#061322]">{value}</p>
+      </div>
       <p className="mt-0.5 text-[0.68rem] text-[#857b6a]">{detail}</p>
     </Link>
   );

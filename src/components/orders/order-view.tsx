@@ -26,6 +26,7 @@ type OrderView = {
   paidAt: string | null;
   cancelledAt: string | null;
   paymentStatus: PaymentStatus;
+  paymentMethod?: string;
   fulfilmentStatus: FulfilmentStatus;
   reconciliationRequired?: boolean;
   customerName: string;
@@ -375,7 +376,10 @@ export function OrderView({
     // eslint-disable-next-line react-hooks/purity
     Boolean(order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() <= Date.now());
 
+  const isCod = order.paymentMethod === "cod";
+
   const canPay =
+    !isCod &&
     paymentsEnabled &&
     order.paymentStatus === "pending" &&
     order.fulfilmentStatus !== "cancelled" &&
@@ -399,7 +403,7 @@ export function OrderView({
           <h1 className="mt-1 font-display text-[clamp(2.5rem,5vw,3.8rem)] leading-none text-[#061322]">
             {order.reconciliationRequired && order.fulfilmentStatus !== "confirmed"
               ? "Payment received — under review"
-              : order.paymentStatus === "paid"
+              : order.paymentStatus === "paid" || (isCod && order.fulfilmentStatus !== "cancelled")
                 ? "Thank you for your order"
                 : "Your order"}
           </h1>
@@ -413,12 +417,23 @@ export function OrderView({
           )}
         </div>
         <div className="flex flex-wrap gap-2">
+          {isCod && <span className="badge badge-gold">Cash on Delivery</span>}
           <span className={`badge ${order.paymentStatus === "paid" ? "badge-success" : order.paymentStatus === "failed" ? "badge-danger" : "badge-gold"}`}>
             {paymentLabels[order.paymentStatus]}
           </span>
           <span className="badge badge-gold">{fulfilmentLabels[order.fulfilmentStatus]}</span>
         </div>
       </div>
+
+      {isCod && order.paymentStatus === "pending" && order.fulfilmentStatus !== "cancelled" && (
+        <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#2f6b4f]/25 bg-[#2f6b4f]/7 p-4 text-sm leading-6 text-[#285b43]">
+          <CheckCircle2 size={20} className="mt-0.5 shrink-0" />
+          <p>
+            Cash on Delivery order confirmed. Please keep{" "}
+            <strong>{formatINR(order.totalPaise)}</strong> ready in cash when your order is delivered.
+          </p>
+        </div>
+      )}
 
       {order.paymentStatus === "paid" && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2f6b4f]/25 bg-[#2f6b4f]/7 p-4 text-sm leading-6 text-[#285b43]">

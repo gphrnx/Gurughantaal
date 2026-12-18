@@ -14,6 +14,8 @@ import {
 } from "@/lib/security";
 import { publicRazorpayKeyId } from "@/lib/payments/razorpay";
 import { initiateOrderPayment } from "@/lib/payments/initiation";
+import { confirmCodOrder } from "@/lib/payments/cod";
+import { sendOrderEventEmail } from "@/lib/notifications/order-emails";
 
 export const runtime = "nodejs";
 
@@ -47,12 +49,6 @@ export async function POST(request: Request) {
       503,
     );
   }
-  if (!razorpayConfigured) {
-    return jsonError(
-      "Online payments are not enabled yet. No order has been created and no payment can be taken.",
-      503,
-    );
-  }
 
   let body: unknown;
   try {
@@ -69,6 +65,13 @@ export async function POST(request: Request) {
     return jsonError("Please check the checkout form and try again.", 422, {
       fields: parsed.error.flatten().fieldErrors,
     });
+  }
+
+  if (parsed.data.paymentMethod === "razorpay" && !razorpayConfigured) {
+    return jsonError(
+      "Online payments are not enabled yet. Please choose Cash on Delivery or try again later.",
+      503,
+    );
   }
 
   const ip = clientIpFromHeaders(request.headers);
@@ -207,6 +210,51 @@ export async function POST(request: Request) {
       .eq("id", created.order_id);
   }
 
+  if (parsed.data.paymentMethod === "cod") {
+    const codResult = await confirmCodOrder({
+      admin,
+      orderId: created.order_id,
+      orderNumber: created.order_number,
+    });
+
+    if (!codResult.alreadyConfirmed) {
+      void sendOrderEventEmail({
+        admin,
+        orderId: created.order_id,
+        eventKey: `order_confirmation:${created.order_id}`,
+        template: "order_confirmation",
+        extra: { accessToken },
+      }).catch((error) => {
+        console.error("[checkout/cod] Confirmation email failed", {
+          message: error instanceof Error ? error.message : "unknown",
+        });
+      });
+    }
+
+    const codResponse = jsonOk(
+      {
+        paymentMethod: "cod" as const,
+        orderNumber: created.order_number,
+        accessToken,
+        amountPaise: created.total_paise,
+        reused: created.reused,
+      },
+      created.reused ? 200 : 201,
+    );
+
+    if (rawGuestSession && !cookieGuestSession) {
+      codResponse.cookies.set(GUEST_SESSION_COOKIE, rawGuestSession, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 60 * 60 * 24,
+      });
+    }
+
+    return codResponse;
+  }
+
   const initiation = await initiateOrderPayment({
     admin,
     orderId: created.order_id,
@@ -228,6 +276,7 @@ export async function POST(request: Request) {
 
   const response = jsonOk(
     {
+      paymentMethod: "razorpay" as const,
       orderNumber: created.order_number,
       accessToken,
       amountPaise: initiation.amountPaise,
