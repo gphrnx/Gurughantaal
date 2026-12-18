@@ -18,16 +18,16 @@ export default function ErrorPage({
   return (
     <div className="cosmic flex min-h-[70vh] items-center justify-center px-4 py-16 text-center">
       <div className="max-w-lg">
-        <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#c99a42]/55 text-[#e7b65a]">
+        <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-theme-border/55 text-theme-eyebrow">
           <AlertTriangle size={28} strokeWidth={1.3} />
         </span>
-        <h1 className="mt-5 font-display text-4xl text-[#f7dfa4]">Something interrupted the ritual</h1>
-        <p className="mt-3 text-sm leading-6 text-[#f5e5c8]/65">
+        <h1 className="mt-5 font-display text-4xl text-theme-heading">Something interrupted the ritual</h1>
+        <p className="mt-3 text-sm leading-6 text-theme-body">
           We could not complete that request. Please try again. If the problem continues, contact
           us with the reference below.
         </p>
         {error.digest && (
-          <p className="mt-3 text-[0.68rem] uppercase tracking-[0.18em] text-[#f5e5c8]/40">
+          <p className="mt-3 text-[0.68rem] uppercase tracking-[0.18em] text-theme-body">
             Reference: {error.digest}
           </p>
         )}

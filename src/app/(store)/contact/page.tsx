@@ -59,15 +59,15 @@ export default async function ContactPage({ searchParams }: { searchParams?: Sea
 
   return (
     <>
-      <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/35">
+      <section className="cosmic frame-border relative overflow-hidden border-b border-theme-border/35">
         <CornerOrnaments />
         <div className="container-page relative grid items-center gap-5 py-10 lg:grid-cols-[0.9fr_1.1fr] lg:py-12">
           <div className="relative z-10 max-w-[500px]">
-            <p className="eyebrow flex items-center gap-3 text-[#d8b56b]">
-              <span className="h-px w-8 bg-[#c99a42]" />
+            <p className="eyebrow flex items-center gap-3 text-theme-eyebrow">
+              <span className="h-px w-8 bg-theme-border" />
               We would love to hear from you
             </p>
-            <h1 className="heading-hero mt-4 !text-[clamp(3.5rem,7vw,6.2rem)] text-[#f7dfa4]">
+            <h1 className="heading-hero mt-4 !text-[clamp(3.5rem,7vw,6.2rem)] text-theme-heading">
               Contact Us
             </h1>
             <OrnamentDivider className="mt-4 max-w-[270px]" />
@@ -93,21 +93,21 @@ export default async function ContactPage({ searchParams }: { searchParams?: Sea
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-[#f9f0dd] py-10 sm:py-14">
+      <section className="relative overflow-hidden bg-theme-page py-10 sm:py-14">
         <div className="container-page grid gap-6 lg:grid-cols-[0.78fr_1.22fr] lg:gap-8">
           <div className="space-y-3">
             {contactCards.map((card) => {
               const content = (
                 <div className="flex items-start gap-4">
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#c99a42]/60 bg-[#fff9ec]/60 text-[#8b631f]">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-theme-border/60 bg-theme-card-elevated/80 text-theme-eyebrow-surface">
                     <card.icon size={20} strokeWidth={1.5} />
                   </span>
                   <div>
-                    <h2 className="font-display text-[1.35rem] font-semibold leading-tight text-[#f7dfa4]">
+                    <h2 className="font-display text-[1.35rem] font-semibold leading-tight text-theme-heading">
                       {card.title}
                     </h2>
                     {card.lines.filter(Boolean).map((line) => (
-                      <p key={line} className="mt-1 text-[0.8rem] leading-5 text-[#f5e5c8]/68">
+                      <p key={line} className="mt-1 text-[0.8rem] leading-5 text-theme-body">
                         {line}
                       </p>
                     ))}
@@ -180,10 +180,10 @@ export default async function ContactPage({ searchParams }: { searchParams?: Sea
         <div className="relative -mt-24 pb-14 text-center sm:-mt-32 sm:pb-20">
           <div className="container-narrow px-4">
             <LotusMark className="mx-auto h-10 w-16 text-[#d4a653]" />
-            <p className="mt-4 font-display text-[clamp(2rem,4.6vw,3.7rem)] leading-none text-[#f7dfa4]">
+            <p className="mt-4 font-display text-[clamp(2rem,4.6vw,3.7rem)] leading-none text-theme-heading">
               Vasudhaiva Kutumbakam
             </p>
-            <p className="mt-2 text-[0.65rem] uppercase tracking-[0.3em] text-[#f5e5c8]/55">
+            <p className="mt-2 text-[0.65rem] uppercase tracking-[0.3em] text-theme-body">
               The World Is One Family
             </p>
             <Link href="/fragrances" className="btn-gold mt-6">

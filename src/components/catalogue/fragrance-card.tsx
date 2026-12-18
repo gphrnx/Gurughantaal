@@ -69,10 +69,10 @@ export function FragranceCard({
       )}
     >
       <div className="relative z-[1] flex min-h-[4.25rem] flex-col justify-center text-center sm:min-h-[4.5rem]">
-        <h3 className="font-hindi-display text-[1.05rem] font-semibold leading-tight text-[#201d18] sm:text-[1.15rem]">
+        <h3 className="font-hindi-display text-[1.05rem] font-semibold leading-tight text-theme-heading-surface sm:text-[1.15rem]">
           {fragrance.hindiName}
         </h3>
-        <p className="mt-0.5 font-display text-[1.12rem] font-semibold leading-tight text-[#373127]">
+        <p className="mt-0.5 font-display text-[1.12rem] font-semibold leading-tight text-theme-heading-surface">
           {fragrance.englishName}
         </p>
       </div>
@@ -91,7 +91,7 @@ export function FragranceCard({
         </div>
       </Link>
 
-      <p className="relative z-[1] mt-3 line-clamp-3 min-h-[3.35rem] text-center text-[0.76rem] leading-[1.45] text-[#5d5344] sm:min-h-[3.5rem] sm:text-[0.8rem]">
+      <p className="relative z-[1] mt-3 line-clamp-3 min-h-[3.35rem] text-center text-[0.76rem] leading-[1.45] text-theme-body-surface sm:min-h-[3.5rem] sm:text-[0.8rem]">
         {fragrance.description}
       </p>
 

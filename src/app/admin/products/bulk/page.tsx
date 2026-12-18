@@ -142,8 +142,8 @@ export default async function AdminBulkProductsPage({ searchParams }: { searchPa
                         className="field !min-h-[34px] !px-2 !text-xs"
                       >
                         <option value="">Not set</option>
-                        <option value="agarbatti">Agarbatti</option>
-                        <option value="dhupbatti">Dhupbatti</option>
+                        <option value="agarbatti">SUGANDHI</option>
+                        <option value="dhupbatti">DHOOPBATTI</option>
                       </select>
                     </td>
                     <td className="px-2 py-2.5">

@@ -8,8 +8,8 @@ export const mainNavigation = [
 
 export const shopLinks = [
   { href: "/fragrances", label: "All Fragrances" },
-  { href: "/fragrances?type=agarbatti", label: "Agarbatti" },
-  { href: "/fragrances?type=dhupbatti", label: "Dhupbatti" },
+  { href: "/fragrances?type=agarbatti", label: "SUGANDHI" },
+  { href: "/fragrances?type=dhupbatti", label: "DHOOPBATTI" },
   { href: "/fragrances?featured=true", label: "Featured Collection" },
   { href: "/wishlist", label: "Wishlist" },
 ] as const;
@@ -43,8 +43,8 @@ export const enquiryTypes = [
 ] as const;
 
 export const productTypeLabels = {
-  agarbatti: "Agarbatti",
-  dhupbatti: "Dhupbatti",
+  agarbatti: "SUGANDHI",
+  dhupbatti: "DHOOPBATTI",
 } as const;
 
 export const fragranceProfileOptions = [

@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-const defaultLogo = "/assets/brand/vasudhaiva-logo.png";
+const defaultLogo = "/assets/brand/vasudhaiva-logo-v2.png";
 
 export function BrandLogo({
   className,
@@ -22,12 +22,12 @@ export function BrandLogo({
   return (
     <Link
       href="/"
-      aria-label={`${brandName} — Agarbatti & Dhupbatti, home`}
+      aria-label={`${brandName} — GURU GHANTAAL SUGANDHI & DHOOPBATTI, home`}
       className={cn("inline-flex shrink-0 items-center", className)}
     >
       <Image
-        src={src || defaultLogo}
-        alt={`${brandName} — Agarbatti & Dhupbatti`}
+        src={!src || src === "/assets/brand/vasudhaiva-logo.png" ? defaultLogo : src}
+        alt={`${brandName} — GURU GHANTAAL SUGANDHI & DHOOPBATTI`}
         width={1024}
         height={341}
         loading={priority ? "eager" : undefined}

@@ -195,8 +195,8 @@ export default async function AdminProductEditPage({ params, searchParams }: Pag
                 <label htmlFor="product-type" className="field-label">Format</label>
                 <select id="product-type" name="productType" defaultValue={product.product_type || ""} className="field">
                   <option value="">Not set</option>
-                  <option value="agarbatti">Agarbatti</option>
-                  <option value="dhupbatti">Dhupbatti</option>
+                  <option value="agarbatti">SUGANDHI</option>
+                  <option value="dhupbatti">DHOOPBATTI</option>
                 </select>
               </div>
               <div>

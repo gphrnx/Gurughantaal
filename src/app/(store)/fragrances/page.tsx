@@ -96,15 +96,15 @@ export default async function FragrancesPage({ searchParams }: { searchParams: S
 
   return (
     <>
-      <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/35">
+      <section className="cosmic frame-border relative overflow-hidden border-b border-theme-border/35">
         <CornerOrnaments />
         <div className="container-page relative grid items-center gap-5 py-10 lg:grid-cols-[0.92fr_1.08fr] lg:py-12">
           <div className="relative z-10 max-w-[535px]">
-            <p className="eyebrow flex items-center gap-3 text-[#d8b56b]">
-              <span className="h-px w-8 bg-[#c99a42]" />
+            <p className="eyebrow flex items-center gap-3 text-theme-eyebrow">
+              <span className="h-px w-8 bg-theme-border" />
               The Vasudhaiva collection
             </p>
-            <h1 className="heading-hero mt-4 !text-[clamp(3.5rem,7vw,6.4rem)] text-[#f7dfa4]">
+            <h1 className="heading-hero mt-4 !text-[clamp(3.5rem,7vw,6.4rem)] text-theme-heading">
               Our
               <br />
               Fragrances
@@ -118,11 +118,11 @@ export default async function FragrancesPage({ searchParams }: { searchParams: S
               {[
                 { icon: Flower2, label: "Thirteen varieties" },
                 { icon: Sparkles, label: "Tradition inspired" },
-                { icon: PackageOpen, label: "Agarbatti & dhupbatti" },
+                { icon: PackageOpen, label: "SUGANDHI & DHOOPBATTI" },
                 { icon: LotusMark, label: "Made for ritual" },
               ].map((item) => (
-                <div key={item.label} className="flex items-center gap-2 text-[#f5e5c8]/72">
-                  <item.icon className="h-5 w-5 shrink-0 text-[#d4a653]" size={18} />
+                <div key={item.label} className="flex items-center gap-2 text-theme-body">
+                  <item.icon className="h-5 w-5 shrink-0 text-theme-border" size={18} />
                   <span className="text-[0.67rem] leading-4">{item.label}</span>
                 </div>
               ))}
@@ -146,11 +146,11 @@ export default async function FragrancesPage({ searchParams }: { searchParams: S
         </div>
       </section>
 
-      <section className="relative bg-[#f9f0dd] pb-16 pt-4 sm:pb-20" aria-labelledby="collection-heading">
+      <section className="relative bg-theme-page pb-16 pt-4 sm:pb-20" aria-labelledby="collection-heading">
         <div className="container-page">
           <Suspense
             fallback={
-              <div className="relative z-10 -mt-6 h-[180px] animate-pulse rounded-2xl border border-[#c99a42]/30 bg-[#f3e4c7] sm:-mt-8" />
+              <div className="relative z-10 -mt-6 h-[180px] animate-pulse rounded-2xl border border-theme-border/30 bg-theme-card sm:-mt-8" />
             }
           >
             <CatalogueFilters total={filtered.length} priceAvailable={priceAvailable} />
@@ -159,14 +159,14 @@ export default async function FragrancesPage({ searchParams }: { searchParams: S
           <div className="mt-8">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="eyebrow text-[#8b631f]">Fragrance library</p>
-                <h2 id="collection-heading" className="mt-1 font-display text-[2.4rem] leading-none text-[#061322]">
+                <p className="eyebrow text-theme-eyebrow-surface">Fragrance library</p>
+                <h2 id="collection-heading" className="mt-1 font-display text-[2.4rem] leading-none text-theme-heading-surface">
                   {category === "all"
                     ? "All Fragrances"
                     : category.charAt(0).toUpperCase() + category.slice(1)}
                 </h2>
               </div>
-              <p className="text-xs text-[#756b5b]">
+              <p className="text-xs text-theme-muted">
                 {filtered.length} of {catalogue.length} fragrances
               </p>
             </div>
@@ -183,12 +183,12 @@ export default async function FragrancesPage({ searchParams }: { searchParams: S
                 ))}
               </div>
             ) : (
-              <div className="mt-6 rounded-2xl border border-[#c99a42]/35 bg-[#fff9ec] px-6 py-14 text-center">
-                <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#c99a42]/35 text-[#9b7a3f]">
+              <div className="mt-6 rounded-2xl border border-theme-border/35 bg-theme-card-elevated px-6 py-14 text-center">
+                <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-theme-border/35 text-theme-eyebrow-surface">
                   <Flower2 size={26} strokeWidth={1.2} />
                 </span>
-                <h3 className="mt-4 font-display text-3xl text-[#061322]">No fragrances match</h3>
-                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6c6253]">
+                <h3 className="mt-4 font-display text-3xl text-theme-heading-surface">No fragrances match</h3>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-theme-muted">
                   Try a different fragrance family, product type or search. Product formats
                   and pricing appear here only after they have been configured.
                 </p>
@@ -201,13 +201,13 @@ export default async function FragrancesPage({ searchParams }: { searchParams: S
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-[#071728] py-12 text-center sm:py-16">
+      <section className="relative overflow-hidden border-t border-theme-border/25 bg-theme-surface-dark py-12 text-center sm:py-16">
         <div className="container-narrow px-4">
-          <LotusMark className="mx-auto h-8 w-12 text-[#d4a653]" />
-          <h2 className="mt-3 font-display text-[clamp(2rem,4vw,3.1rem)] text-[#f7dfa4]">
+          <LotusMark className="mx-auto h-8 w-12 text-theme-border" />
+          <h2 className="mt-3 font-display text-[clamp(2rem,4vw,3.1rem)] text-theme-heading">
             Find Your Signature Fragrance
           </h2>
-          <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[#f5e5c8]/65">
+          <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-theme-body">
             Explore the complete range of Vasudhaiva agarbatti and dhupbatti,
             composed around tradition, care and the rituals of everyday life.
           </p>

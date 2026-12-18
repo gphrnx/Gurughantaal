@@ -17,7 +17,7 @@ import { business } from "@/lib/env";
 import { absoluteUrl, safeJsonLd } from "@/lib/utils";
 
 export const metadata = {
-  title: "Agarbatti & Dhupbatti",
+  title: "GURU GHANTAAL SUGANDHI & DHOOPBATTI",
   description:
     "Discover Vasudhaiva agarbatti and dhupbatti — a curated collection of traditional and contemporary Indian fragrances for ritual, home and quiet moments.",
   alternates: { canonical: "/" },
@@ -95,30 +95,30 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(orgJsonLd) }}
       />
-      <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/40">
+      <section className="cosmic frame-border relative overflow-hidden border-b border-theme-border/40">
         <CornerOrnaments />
         <div className="smoke left-[45%] top-16 hidden lg:block" aria-hidden="true" />
         <div className="smoke smoke-two left-[55%] top-8 hidden lg:block" aria-hidden="true" />
 
         <div className="container-page relative grid gap-6 pb-10 pt-9 sm:pt-12 lg:min-h-[620px] lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-8 lg:pb-6 lg:pt-5">
           <div className="relative z-10 max-w-[560px] pb-2 lg:pb-12">
-            <p className="eyebrow flex items-center gap-3 text-[#d8b56b]">
-              <span className="h-px w-8 bg-[#c99a42]" aria-hidden="true" />
+            <p className="eyebrow flex items-center gap-3 text-theme-eyebrow">
+              <span className="h-px w-8 bg-theme-border" aria-hidden="true" />
               Inspired by tradition · Made for ritual
             </p>
 
-            <h1 className="heading-hero mt-4 text-[#f7dfa4]">
-              Agarbatti &amp;
+            <h1 className="heading-hero mt-4 !text-[clamp(2.2rem,4.1vw,3.75rem)] !leading-[1.02] !tracking-[-0.02em] text-theme-heading">
+              GURU GHANTAAL
               <br />
-              Dhupbatti
+              SUGANDHI &amp; DHOOPBATTI
             </h1>
 
             <div className="mt-5 flex items-center gap-3">
-              <LotusMark className="h-7 w-11 text-[#d7ad5f]" />
-              <div className="h-px flex-1 max-w-[290px] bg-gradient-to-r from-[#c99a42] to-transparent" />
+              <LotusMark className="h-7 w-11 text-theme-border" />
+              <div className="h-px flex-1 max-w-[290px] bg-gradient-to-r from-theme-border to-transparent" />
             </div>
 
-            <p className="mt-4 font-display text-[clamp(1.55rem,2.6vw,2.25rem)] font-medium leading-[1.05] text-[#fff5df]">
+            <p className="mt-4 font-display text-[clamp(1.55rem,2.6vw,2.25rem)] font-medium leading-[1.05] text-theme-header-text">
               Fragrances that Purify,
               <br className="hidden sm:block" /> Calm and Connect.
             </p>
@@ -183,21 +183,21 @@ export default async function HomePage() {
           </div>
         </div>
 
-        <div className="relative border-t border-[#c99a42]/35 bg-[#071a2d]/72">
-          <div className="container-page grid grid-cols-2 divide-x divide-[#c99a42]/16 py-5 sm:grid-cols-4 sm:py-6">
+        <div className="relative border-t border-theme-border/35 bg-theme-surface-dark/75">
+          <div className="container-page grid grid-cols-2 divide-x divide-theme-border/20 py-5 sm:grid-cols-4 sm:py-6">
             {highlights.map((item) => (
               <div
                 key={item.title}
                 className="flex items-center gap-3 px-3 py-3 sm:justify-center sm:px-2 lg:gap-4"
               >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#d3a552]/65 text-[#e7b65a] sm:h-11 sm:w-11">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-theme-border/65 text-theme-eyebrow sm:h-11 sm:w-11">
                   <item.icon size={19} strokeWidth={1.35} />
                 </span>
                 <div>
-                  <h2 className="font-display text-[1rem] font-semibold leading-tight text-[#f5e5c8] sm:text-[1.05rem]">
+                  <h2 className="font-display text-[1rem] font-semibold leading-tight text-theme-heading sm:text-[1.05rem]">
                     {item.title}
                   </h2>
-                  <p className="mt-0.5 text-[0.61rem] leading-4 text-[#f5e5c8]/58 sm:text-[0.64rem]">
+                  <p className="mt-0.5 text-[0.61rem] leading-4 text-theme-body sm:text-[0.64rem]">
                     {item.text}
                   </p>
                 </div>
@@ -211,8 +211,8 @@ export default async function HomePage() {
         <div className="container-page">
           <Reveal>
             <div className="text-center">
-              <p className="eyebrow text-[#d3aa5a]">The Collection</p>
-              <h2 id="fragrance-heading" className="heading-section mt-2 text-[#f7dfa4]">
+              <p className="eyebrow text-theme-eyebrow">The Collection</p>
+              <h2 id="fragrance-heading" className="heading-section mt-2 text-theme-heading">
                 Explore Our Fragrances
               </h2>
               <OrnamentDivider className="mx-auto mt-4 max-w-[340px]" />
@@ -243,12 +243,12 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-[#f8eed9] py-14 sm:py-20" aria-labelledby="categories-heading">
+      <section className="relative overflow-hidden bg-theme-page py-14 sm:py-20" aria-labelledby="categories-heading">
         <div className="container-page">
           <Reveal>
             <div className="text-center">
-              <p className="eyebrow text-[#8b631f]">Two forms, one ritual</p>
-              <h2 id="categories-heading" className="heading-section mt-2 text-[#061322]">
+              <p className="eyebrow text-theme-eyebrow-surface">Two forms, one ritual</p>
+              <h2 id="categories-heading" className="heading-section mt-2 text-theme-heading-surface">
                 Shop by Category
               </h2>
               <OrnamentDivider tone="dark" className="mx-auto mt-4 max-w-[300px]" />
@@ -258,7 +258,7 @@ export default async function HomePage() {
           <div className="mt-8 grid gap-4 md:grid-cols-2">
             <Link
               href="/fragrances?type=agarbatti"
-              className="group relative overflow-hidden rounded-2xl border border-[#c99a42]/45 bg-[#071728] text-[#fff5df] shadow-[0_18px_45px_rgba(3,14,27,0.14)]"
+              className="group relative overflow-hidden rounded-2xl border border-theme-border/45 bg-theme-surface-dark text-theme-header-text shadow-[0_18px_45px_rgba(3,14,27,0.14)]"
             >
               <div className="relative aspect-[16/10] overflow-hidden">
                 <Image
@@ -268,24 +268,24 @@ export default async function HomePage() {
                   sizes="(max-width: 768px) 100vw, 600px"
                   className="object-cover transition duration-700 group-hover:scale-[1.03]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#061322] via-[#061322]/35 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-theme-surface-dark via-theme-surface-dark/35 to-transparent" />
               </div>
               <div className="relative -mt-16 px-6 pb-6 sm:px-8 sm:pb-8">
-                <p className="font-hindi text-sm text-[#e7b65a]">अगरबत्ती</p>
-                <h3 className="mt-1 font-display text-4xl font-medium text-[#f7dfa4]">Agarbatti</h3>
-                <p className="mt-2 max-w-sm text-sm leading-6 text-[#f5e5c8]/72">
+                <p className="font-hindi text-sm text-theme-eyebrow">सुगंधी</p>
+                <h3 className="mt-1 font-display text-4xl font-medium text-theme-heading">SUGANDHI</h3>
+                <p className="mt-2 max-w-sm text-sm leading-6 text-theme-body">
                   Incense sticks for prayer, meditation and the quiet rituals that
                   shape a home.
                 </p>
-                <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#f7dfa4]">
-                  Explore Agarbatti <ArrowRight size={14} className="transition group-hover:translate-x-1" />
+                <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-theme-heading">
+                  Explore SUGANDHI <ArrowRight size={14} className="transition group-hover:translate-x-1" />
                 </span>
               </div>
             </Link>
 
             <Link
               href="/fragrances?type=dhupbatti"
-              className="group relative overflow-hidden rounded-2xl border border-[#c99a42]/50 bg-[#f3e1bd] text-[#061322] shadow-[0_18px_45px_rgba(3,14,27,0.12)]"
+              className="group relative overflow-hidden rounded-2xl border border-theme-border/50 bg-theme-card text-theme-heading-surface shadow-[0_18px_45px_rgba(3,14,27,0.12)]"
             >
               <div className="relative aspect-[16/10] overflow-hidden">
                 <Image
@@ -295,16 +295,16 @@ export default async function HomePage() {
                   sizes="(max-width: 768px) 100vw, 600px"
                   className="object-cover transition duration-700 group-hover:scale-[1.03]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#f3e1bd] via-[#f3e1bd]/25 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-theme-card via-theme-card/25 to-transparent" />
               </div>
               <div className="relative -mt-16 px-6 pb-6 sm:px-8 sm:pb-8">
-                <p className="font-hindi text-sm text-[#8b631f]">धूपबत्ती</p>
-                <h3 className="mt-1 font-display text-4xl font-medium text-[#061322]">Dhupbatti</h3>
-                <p className="mt-2 max-w-sm text-sm leading-6 text-[#5c5548]">
+                <p className="font-hindi text-sm text-theme-eyebrow-surface">धूपबत्ती</p>
+                <h3 className="mt-1 font-display text-4xl font-medium text-theme-heading-surface">DHOOPBATTI</h3>
+                <p className="mt-2 max-w-sm text-sm leading-6 text-theme-muted">
                   Dhoop offerings for a slower, more grounded fragrance ritual.
                 </p>
-                <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#7a561d]">
-                  Explore Dhupbatti <ArrowRight size={14} className="transition group-hover:translate-x-1" />
+                <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-theme-eyebrow-surface">
+                  Explore DHOOPBATTI <ArrowRight size={14} className="transition group-hover:translate-x-1" />
                 </span>
               </div>
             </Link>
@@ -313,13 +313,13 @@ export default async function HomePage() {
       </section>
 
       {featured.length > 0 && (
-        <section className="bg-[#fbf3e2] py-14 sm:py-20" aria-labelledby="featured-heading">
+        <section className="bg-theme-card-elevated py-14 sm:py-20" aria-labelledby="featured-heading">
           <div className="container-page">
             <Reveal>
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p className="eyebrow text-[#8b631f]">Chosen by the house</p>
-                  <h2 id="featured-heading" className="heading-section mt-2 text-[#061322]">
+                  <p className="eyebrow text-theme-eyebrow-surface">Chosen by the house</p>
+                  <h2 id="featured-heading" className="heading-section mt-2 text-theme-heading-surface">
                     Featured Fragrances
                   </h2>
                 </div>
@@ -341,25 +341,25 @@ export default async function HomePage() {
         <div className="container-page">
           <Reveal>
             <div className="text-center">
-              <p className="eyebrow text-[#d3aa5a]">Our philosophy</p>
-              <h2 id="why-heading" className="heading-section mt-2 text-[#f7dfa4]">
+              <p className="eyebrow text-theme-eyebrow">Our philosophy</p>
+              <h2 id="why-heading" className="heading-section mt-2 text-theme-heading">
                 Why Choose Vasudhaiva?
               </h2>
               <OrnamentDivider className="mx-auto mt-4 max-w-[360px]" />
             </div>
           </Reveal>
 
-          <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#c99a42]/20">
+          <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-theme-border/20">
             {values.map((value, index) => (
               <Reveal key={value.title} delay={index * 0.07}>
                 <div className="px-4 text-center lg:px-7">
-                  <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#c99a42]/60 text-[#e7b65a]">
+                  <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-theme-border/60 text-theme-eyebrow">
                     <value.icon size={28} strokeWidth={1.15} />
                   </span>
-                  <h3 className="mt-4 font-display text-[1.5rem] font-semibold text-[#f5e5c8]">
+                  <h3 className="mt-4 font-display text-[1.5rem] font-semibold text-theme-heading">
                     {value.title}
                   </h3>
-                  <p className="mt-2 text-[0.8rem] leading-6 text-[#f5e5c8]/62">{value.text}</p>
+                  <p className="mt-2 text-[0.8rem] leading-6 text-theme-body">{value.text}</p>
                 </div>
               </Reveal>
             ))}
@@ -367,7 +367,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-[#061322]">
+      <section className="relative overflow-hidden bg-theme-bg">
         <div className="relative h-[180px] sm:h-[240px]">
           <Image
             src="/assets/art/earth-horizon.webp"
@@ -377,15 +377,15 @@ export default async function HomePage() {
             className="object-cover object-top"
             aria-hidden="true"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#061322] via-transparent to-[#061322]" />
+          <div className="absolute inset-0 bg-gradient-to-b from-theme-bg via-transparent to-theme-bg" />
         </div>
         <div className="relative -mt-24 pb-14 text-center sm:-mt-32 sm:pb-20">
           <div className="container-narrow px-4">
-            <LotusMark className="mx-auto h-10 w-16 text-[#d4a653]" />
-            <p className="mt-4 font-display text-[clamp(1.4rem,2.8vw,2.25rem)] italic text-[#f7dfa4]">
+            <LotusMark className="mx-auto h-10 w-16 text-theme-border" />
+            <p className="mt-4 font-display text-[clamp(1.4rem,2.8vw,2.25rem)] italic text-theme-heading">
               Find Your Signature Fragrance
             </p>
-            <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[#f5e5c8]/68">
+            <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-theme-body">
               Explore the complete Vasudhaiva collection of agarbatti and dhupbatti,
               crafted around tradition, care and the rituals that bring us together.
             </p>
@@ -393,10 +393,10 @@ export default async function HomePage() {
               Shop All Fragrances
               <ArrowRight size={16} />
             </Link>
-            <p className="mt-9 font-display text-[clamp(2rem,4vw,3.5rem)] leading-none text-[#f7dfa4]">
+            <p className="mt-9 font-display text-[clamp(2rem,4vw,3.5rem)] leading-none text-theme-heading">
               Vasudhaiva Kutumbakam
             </p>
-            <p className="mt-2 text-[0.64rem] uppercase tracking-[0.3em] text-[#f5e5c8]/55">
+            <p className="mt-2 text-[0.64rem] uppercase tracking-[0.3em] text-theme-body">
               The World Is One Family
             </p>
           </div>

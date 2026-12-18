@@ -37,15 +37,15 @@ const values = [
 export default function WhyVasudhaivaPage() {
   return (
     <>
-      <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/35">
+      <section className="cosmic frame-border relative overflow-hidden border-b border-theme-border/35">
         <CornerOrnaments />
         <div className="container-page relative grid items-center gap-5 py-10 lg:grid-cols-[0.95fr_1.05fr] lg:py-12">
           <div className="relative z-10 max-w-[525px]">
-            <p className="eyebrow flex items-center gap-3 text-[#d8b56b]">
-              <span className="h-px w-8 bg-[#c99a42]" />
+            <p className="eyebrow flex items-center gap-3 text-theme-eyebrow">
+              <span className="h-px w-8 bg-theme-border" />
               A philosophy, not only a fragrance
             </p>
-            <h1 className="heading-hero mt-4 !text-[clamp(3.3rem,6.3vw,5.7rem)] text-[#f7dfa4]">
+            <h1 className="heading-hero mt-4 !text-[clamp(3.3rem,6.3vw,5.7rem)] text-theme-heading">
               Why
               <br />
               Vasudhaiva?
@@ -53,10 +53,10 @@ export default function WhyVasudhaivaPage() {
             <OrnamentDivider className="mt-4 max-w-[290px]" />
             <p className="body-copy mt-4 max-w-md text-[0.9rem]">
               More than a name, Vasudhaiva is a way of life — inspired by the ancient
-              Indian philosophy <em className="text-[#f7dfa4]">Vasudhaiva Kutumbakam</em>,
+              Indian philosophy <em className="text-theme-heading">Vasudhaiva Kutumbakam</em>,
               the world is one family.
             </p>
-            <p className="mt-3 max-w-md text-[0.8rem] leading-6 text-[#f5e5c8]/56">
+            <p className="mt-3 max-w-md text-[0.8rem] leading-6 text-theme-body">
               It reminds us that the spaces we create, the rituals we keep and the
               people we share them with are all connected.
             </p>
@@ -86,17 +86,17 @@ export default function WhyVasudhaivaPage() {
                 <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#c99a42]/65 text-[#e7b65a]">
                   <value.icon size={28} strokeWidth={1.15} />
                 </span>
-                <h2 className="mt-4 font-display text-[1.7rem] font-semibold text-[#f7dfa4]">
+                <h2 className="mt-4 font-display text-[1.7rem] font-semibold text-theme-heading">
                   {value.title}
                 </h2>
-                <p className="mt-2 text-[0.8rem] leading-6 text-[#f5e5c8]/62">{value.text}</p>
+                <p className="mt-2 text-[0.8rem] leading-6 text-theme-body">{value.text}</p>
               </div>
             </Reveal>
           ))}
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-[#f9f0dd] py-12 sm:py-16">
+      <section className="relative overflow-hidden bg-theme-page py-12 sm:py-16">
         <div className="container-page">
           <Reveal>
             <div className="grid overflow-hidden rounded-2xl border border-[#c99a42]/45 bg-[#fff9ec] shadow-[0_20px_55px_rgba(3,14,27,0.1)] md:grid-cols-[1.05fr_0.95fr]">
@@ -157,10 +157,10 @@ export default function WhyVasudhaivaPage() {
         <div className="relative -mt-24 pb-14 text-center sm:-mt-32 sm:pb-20">
           <div className="container-narrow px-4">
             <LotusMark className="mx-auto h-10 w-16 text-[#d4a653]" />
-            <p className="mt-4 font-display text-[clamp(2rem,4.6vw,3.7rem)] leading-none text-[#f7dfa4]">
+            <p className="mt-4 font-display text-[clamp(2rem,4.6vw,3.7rem)] leading-none text-theme-heading">
               Vasudhaiva Kutumbakam
             </p>
-            <p className="mt-2 text-[0.65rem] uppercase tracking-[0.3em] text-[#f5e5c8]/55">
+            <p className="mt-2 text-[0.65rem] uppercase tracking-[0.3em] text-theme-body">
               The World Is One Family
             </p>
             <Link href="/fragrances" className="btn-gold mt-6">

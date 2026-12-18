@@ -45,15 +45,15 @@ const commitments = [
 export default function AboutPage() {
   return (
     <>
-      <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/35">
+      <section className="cosmic frame-border relative overflow-hidden border-b border-theme-border/35">
         <CornerOrnaments />
         <div className="container-page relative grid items-center gap-5 py-10 lg:grid-cols-[0.92fr_1.08fr] lg:py-12">
           <div className="relative z-10 max-w-[520px]">
-            <p className="eyebrow flex items-center gap-3 text-[#d8b56b]">
-              <span className="h-px w-8 bg-[#c99a42]" />
+            <p className="eyebrow flex items-center gap-3 text-theme-eyebrow">
+              <span className="h-px w-8 bg-theme-border" />
               About Us
             </p>
-            <h1 className="heading-hero mt-4 !text-[clamp(3.3rem,6.4vw,5.8rem)] text-[#f7dfa4]">
+            <h1 className="heading-hero mt-4 !text-[clamp(3.3rem,6.4vw,5.8rem)] text-theme-heading">
               The Essence
               <br />
               <span className="text-[0.85em]">of Vasudhaiva</span>
@@ -61,11 +61,11 @@ export default function AboutPage() {
             <OrnamentDivider className="mt-4 max-w-[290px]" />
             <p className="body-copy mt-4 max-w-md text-[0.9rem]">
               Vasudhaiva is more than a brand — it is a philosophy. Inspired by the
-              timeless ideal of <em className="text-[#f7dfa4]">Vasudhaiva Kutumbakam</em>,
+              timeless ideal of <em className="text-theme-heading">Vasudhaiva Kutumbakam</em>,
               we explore agarbatti and dhupbatti as rituals of purity, peace and
               connection.
             </p>
-            <p className="mt-3 max-w-md text-[0.8rem] leading-6 text-[#f5e5c8]/55">
+            <p className="mt-3 max-w-md text-[0.8rem] leading-6 text-theme-body">
               The World Is One Family — a reminder that the spaces we care for are
               part of a much larger whole.
             </p>
@@ -128,24 +128,24 @@ export default function AboutPage() {
         <div className="container-page">
           <Reveal>
             <div className="text-center">
-              <p className="eyebrow text-[#d3aa5a]">What guides us</p>
-              <h2 id="belief-heading" className="heading-section mt-2 text-[#f7dfa4]">
+              <p className="eyebrow text-theme-eyebrow">What guides us</p>
+              <h2 id="belief-heading" className="heading-section mt-2 text-theme-heading">
                 Our Belief
               </h2>
               <OrnamentDivider className="mx-auto mt-4 max-w-[300px]" />
             </div>
           </Reveal>
-          <div className="mt-9 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#c99a42]/20">
+          <div className="mt-9 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-theme-border/20">
             {beliefs.map((belief, index) => (
               <Reveal key={belief.title} delay={index * 0.06}>
                 <div className="px-5 text-center">
-                  <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#c99a42]/60 text-[#e7b65a]">
+                  <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-theme-border/60 text-theme-eyebrow">
                     <belief.icon size={27} strokeWidth={1.2} />
                   </span>
-                  <h3 className="mt-4 font-display text-[1.65rem] font-semibold text-[#f5e5c8]">
+                  <h3 className="mt-4 font-display text-[1.65rem] font-semibold text-theme-heading">
                     {belief.title}
                   </h3>
-                  <p className="mt-2 text-[0.8rem] leading-6 text-[#f5e5c8]/62">{belief.text}</p>
+                  <p className="mt-2 text-[0.8rem] leading-6 text-theme-body">{belief.text}</p>
                 </div>
               </Reveal>
             ))}
@@ -153,10 +153,10 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-[#f9f0dd] py-12 sm:py-16">
+      <section className="relative overflow-hidden bg-theme-page py-12 sm:py-16">
         <div className="container-page">
           <Reveal>
-            <div className="grid overflow-hidden rounded-2xl border border-[#c99a42]/45 bg-[#f7ecd5] shadow-[0_20px_55px_rgba(3,14,27,0.1)] md:grid-cols-[0.9fr_1.1fr]">
+            <div className="grid overflow-hidden rounded-2xl border border-theme-border/45 bg-theme-card-subtle shadow-[0_20px_55px_rgba(3,14,27,0.1)] md:grid-cols-[0.9fr_1.1fr]">
               <div className="flex flex-col justify-center p-7 sm:p-10">
                 <p className="eyebrow text-[#8b631f]">Our Commitment</p>
                 <OrnamentDivider tone="dark" className="mt-2 max-w-[160px]" />
@@ -209,10 +209,10 @@ export default function AboutPage() {
         <div className="relative -mt-24 pb-14 text-center sm:-mt-32 sm:pb-20">
           <div className="container-narrow px-4">
             <LotusMark className="mx-auto h-10 w-16 text-[#d4a653]" />
-            <p className="mt-4 font-display text-[clamp(2rem,4.6vw,3.7rem)] leading-none text-[#f7dfa4]">
+            <p className="mt-4 font-display text-[clamp(2rem,4.6vw,3.7rem)] leading-none text-theme-heading">
               Vasudhaiva Kutumbakam
             </p>
-            <p className="mt-2 text-[0.65rem] uppercase tracking-[0.3em] text-[#f5e5c8]/55">
+            <p className="mt-2 text-[0.65rem] uppercase tracking-[0.3em] text-theme-body">
               The World Is One Family
             </p>
             <Link href="/fragrances" className="btn-gold mt-6">

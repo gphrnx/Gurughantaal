@@ -67,7 +67,7 @@ describe("Phase F1 — Product Listing & Product Detail", () => {
     // Single-format + single-variant fragrance card -> Quick Add to Cart
     const singleFormatKasturi = { ...kasturi, products: [kasturi.products[0]] };
     const { rerender } = render(<FragranceCard fragrance={singleFormatKasturi} />);
-    expect(screen.getByText("Agarbatti")).toBeInTheDocument();
+    expect(screen.getByText("SUGANDHI")).toBeInTheDocument();
     expect(screen.getByText("In stock")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /add to cart/i })).toBeEnabled();
 

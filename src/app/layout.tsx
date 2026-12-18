@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Cormorant_Garamond, Inter, Noto_Sans_Devanagari, Noto_Serif_Devanagari } from "next/font/google";
 import "./globals.css";
+import { ThemeProvider } from "@/components/theme/theme-provider";
+import { getThemeInitScript } from "@/lib/theme";
 import { absoluteUrl } from "@/lib/utils";
 
 const cormorant = Cormorant_Garamond({
@@ -36,7 +38,7 @@ const notoSerifDevanagari = Noto_Serif_Devanagari({
 export const metadata: Metadata = {
   metadataBase: new URL(absoluteUrl("/")),
   title: {
-    default: "Vasudhaiva | Agarbatti & Dhupbatti",
+    default: "Vasudhaiva | GURU GHANTAAL SUGANDHI & DHOOPBATTI",
     template: "%s | Vasudhaiva",
   },
   description:
@@ -56,15 +58,15 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_IN",
     siteName: "Vasudhaiva",
-    title: "Vasudhaiva | Agarbatti & Dhupbatti",
+    title: "Vasudhaiva | GURU GHANTAAL SUGANDHI & DHOOPBATTI",
     description:
       "Traditional Indian fragrances for everyday ritual, quiet contemplation and the spaces that hold us together.",
     url: "/",
-    images: [{ url: "/assets/social/og-vasudhaiva.jpg", width: 1200, height: 630, alt: "Vasudhaiva — Agarbatti & Dhupbatti" }],
+    images: [{ url: "/assets/social/og-vasudhaiva.jpg", width: 1200, height: 630, alt: "Vasudhaiva — GURU GHANTAAL SUGANDHI & DHOOPBATTI" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Vasudhaiva | Agarbatti & Dhupbatti",
+    title: "Vasudhaiva | GURU GHANTAAL SUGANDHI & DHOOPBATTI",
     description:
       "Traditional Indian fragrances for everyday ritual, quiet contemplation and togetherness.",
     images: ["/assets/social/og-vasudhaiva.jpg"],
@@ -82,19 +84,32 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#061322",
-  colorScheme: "light",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F8F1E3" },
+    { media: "(prefers-color-scheme: dark)", color: "#061322" },
+  ],
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Opt pages into dynamic rendering so Next.js injects the per-request CSP nonce.
-  await headers();
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
   return (
     <html
       lang="en-IN"
+      suppressHydrationWarning
       className={`${cormorant.variable} ${inter.variable} ${notoSansDevanagari.variable} ${notoSerifDevanagari.variable}`}
     >
-      <body>{children}</body>
+      <head>
+        <meta name="color-scheme" content="light dark" />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: getThemeInitScript() }}
+        />
+      </head>
+      <body>
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

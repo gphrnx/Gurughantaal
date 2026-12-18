@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function CartPage() {
   return (
-    <section className="bg-[#f9f0dd]">
+    <section className="bg-theme-page">
       <CartView />
     </section>
   );

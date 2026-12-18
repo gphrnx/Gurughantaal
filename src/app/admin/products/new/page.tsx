@@ -92,8 +92,8 @@ export default async function AdminNewProductPage({ searchParams }: { searchPara
               <label htmlFor="product-type" className="field-label">Format</label>
               <select id="product-type" name="productType" className="field" defaultValue="">
                 <option value="">Not set</option>
-                <option value="agarbatti">Agarbatti</option>
-                <option value="dhupbatti">Dhupbatti</option>
+                <option value="agarbatti">SUGANDHI</option>
+                <option value="dhupbatti">DHOOPBATTI</option>
               </select>
             </div>
             <div className="sm:col-span-2">

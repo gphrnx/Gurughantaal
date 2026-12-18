@@ -29,28 +29,28 @@ export default async function PolicyPage({ params }: PageProps) {
 
   return (
     <>
-      <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/35">
+      <section className="cosmic frame-border relative overflow-hidden border-b border-theme-border/35">
         <CornerOrnaments />
         <div className="container-page relative py-9 lg:py-11">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f5e5c8]/70 hover:text-[#f7dfa4]">
+          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-theme-body hover:text-theme-heading">
             <ArrowLeft size={14} /> Back to home
           </Link>
-          <p className="eyebrow mt-5 flex items-center gap-3 text-[#d8b56b]">
-            <span className="h-px w-8 bg-[#c99a42]" /> Store policies
+          <p className="eyebrow mt-5 flex items-center gap-3 text-theme-eyebrow">
+            <span className="h-px w-8 bg-theme-border" /> Store policies
           </p>
-          <h1 className="heading-hero mt-3 !text-[clamp(2.8rem,5.5vw,4.8rem)] text-[#f7dfa4]">{policy.title}</h1>
+          <h1 className="heading-hero mt-3 !text-[clamp(2.8rem,5.5vw,4.8rem)] text-theme-heading">{policy.title}</h1>
           <OrnamentDivider className="mt-4 max-w-[300px]" />
           <p className="body-copy mt-4 max-w-2xl text-[0.9rem]">{policy.description}</p>
-          <p className="mt-3 text-[0.68rem] uppercase tracking-[0.18em] text-[#f5e5c8]/45">
+          <p className="mt-3 text-[0.68rem] uppercase tracking-[0.18em] text-theme-body">
             Last updated {policy.updated}
           </p>
         </div>
       </section>
 
-      <section className="bg-[#f9f0dd] py-10 sm:py-14">
+      <section className="bg-theme-page py-10 sm:py-14">
         <div className="container-page grid gap-6 lg:grid-cols-[0.25fr_0.75fr]">
-          <aside className="h-fit rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-4 lg:sticky lg:top-[120px]">
-            <p className="flex items-center gap-2 text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-[#8b631f]">
+          <aside className="h-fit rounded-xl border border-theme-border/30 bg-theme-card-elevated p-4 lg:sticky lg:top-[120px]">
+            <p className="flex items-center gap-2 text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-theme-eyebrow-surface">
               <FileText size={14} /> Policies
             </p>
             <nav className="mt-3" aria-label="Store policies">
@@ -62,13 +62,11 @@ export default async function PolicyPage({ params }: PageProps) {
                       aria-current={entry.slug === policy.slug ? "page" : undefined}
                       className={`block rounded-lg px-3 py-2 text-[0.78rem] transition ${
                         entry.slug === policy.slug
-                          ? "bg-[#0b2038] font-semibold text-[#f7dfa4]"
-                          : "text-[#5c5548] hover:bg-[#c99a42]/10 hover:text-[#061322]"
+                          ? "bg-theme-primary font-semibold text-theme-primary-text"
+                          : "text-theme-muted hover:bg-theme-border/10 hover:text-theme-heading-surface"
                       }`}
                     >
-                      <span className={entry.slug === policy.slug ? "text-[#f7dfa4]" : ""}>
-                        {entry.title}
-                      </span>
+                      <span>{entry.title}</span>
                     </Link>
                   </li>
                 ))}

@@ -33,14 +33,14 @@ const audiences = [
 export default function BulkOrdersPage() {
   return (
     <>
-      <section className="cosmic frame-border relative overflow-hidden border-b border-[#c99a42]/35">
+      <section className="cosmic frame-border relative overflow-hidden border-b border-theme-border/35">
         <CornerOrnaments />
         <div className="container-page relative grid items-center gap-5 py-10 lg:grid-cols-[0.95fr_1.05fr] lg:py-12">
           <div className="relative z-10 max-w-[535px]">
-            <p className="eyebrow flex items-center gap-3 text-[#d8b56b]">
-              <span className="h-px w-8 bg-[#c99a42]" /> Partner with Vasudhaiva
+            <p className="eyebrow flex items-center gap-3 text-theme-eyebrow">
+              <span className="h-px w-8 bg-theme-border" /> Partner with Vasudhaiva
             </p>
-            <h1 className="heading-hero mt-4 !text-[clamp(3rem,6vw,5.3rem)] text-[#f7dfa4]">
+            <h1 className="heading-hero mt-4 !text-[clamp(3rem,6vw,5.3rem)] text-theme-heading">
               Business &amp;
               <br />
               Bulk Enquiries
@@ -69,11 +69,11 @@ export default function BulkOrdersPage() {
         </div>
       </section>
 
-      <section className="bg-[#f9f0dd] py-10 sm:py-14">
+      <section className="bg-theme-page py-10 sm:py-14">
         <div className="container-page grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <p className="eyebrow text-[#8b631f]">How we can work together</p>
-            <h2 className="mt-1 font-display text-[clamp(2.2rem,4vw,3.2rem)] leading-none text-[#061322]">
+            <p className="eyebrow text-theme-eyebrow-surface">How we can work together</p>
+            <h2 className="mt-1 font-display text-[clamp(2.2rem,4vw,3.2rem)] leading-none text-theme-heading-surface">
               A considered supply conversation.
             </h2>
             <div className="mt-5 space-y-3">
@@ -126,11 +126,11 @@ export default function BulkOrdersPage() {
         </div>
       </section>
 
-      <section className="bg-[#071728] py-10 text-center">
+      <section className="border-t border-theme-border/25 bg-theme-surface-dark py-10 text-center">
         <div className="container-narrow px-4">
-          <Send size={24} className="mx-auto text-[#d4a653]" />
-          <h2 className="mt-3 font-display text-3xl text-[#f7dfa4]">Explore the collection first?</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#f5e5c8]/65">
+          <Send size={24} className="mx-auto text-theme-border" />
+          <h2 className="mt-3 font-display text-3xl text-theme-heading">Explore the collection first?</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-theme-body">
             Browse all thirteen fragrance varieties and the formats currently published.
           </p>
           <Link href="/fragrances" className="btn-gold mt-4">

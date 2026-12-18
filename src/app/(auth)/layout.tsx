@@ -6,7 +6,7 @@ import { LotusMark } from "@/components/brand/ornaments";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-screen bg-[#f9f0dd] lg:grid-cols-[1.05fr_0.95fr]">
+    <div className="grid min-h-screen bg-theme-page lg:grid-cols-[1.05fr_0.95fr]">
       <div className="cosmic relative hidden overflow-hidden lg:block">
         <Image
           src="/assets/art/hero-sage-earth.webp"
@@ -17,15 +17,15 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           className="object-cover object-center opacity-55"
           aria-hidden="true"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#061322] via-[#061322]/35 to-[#061322]/10" />
+        <div className="absolute inset-0 bg-gradient-to-t from-theme-bg via-theme-bg/35 to-theme-bg/10" />
         <div className="relative z-10 flex h-full flex-col justify-between p-10">
           <BrandLogo priority />
           <div>
-            <LotusMark className="h-10 w-16 text-[#d4a653]" />
-            <p className="mt-4 max-w-sm font-display text-4xl leading-tight text-[#f7dfa4]">
+            <LotusMark className="h-10 w-16 text-theme-border" />
+            <p className="mt-4 max-w-sm font-display text-4xl leading-tight text-theme-heading">
               Vasudhaiva Kutumbakam
             </p>
-            <p className="mt-2 text-[0.68rem] uppercase tracking-[0.3em] text-[#f5e5c8]/55">
+            <p className="mt-2 text-[0.68rem] uppercase tracking-[0.3em] text-theme-body">
               The World Is One Family
             </p>
           </div>

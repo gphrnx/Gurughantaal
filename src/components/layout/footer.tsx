@@ -10,7 +10,7 @@ function FooterLink({ href, label }: { href: string; label: string }) {
     <li>
       <Link
         href={href}
-        className="group inline-flex min-h-[32px] items-center gap-1.5 py-1 text-[0.85rem] leading-5 text-[#f5e5c8]/78 transition-colors hover:text-[#f7dfa4]"
+        className="group inline-flex min-h-[32px] items-center gap-1.5 py-1 text-[0.85rem] leading-5 text-theme-footer-muted transition-colors hover:text-theme-heading"
       >
         {label}
         <ArrowUpRight
@@ -28,7 +28,7 @@ export function StoreFooter() {
   const hasSocial = Object.values(business.social).some(Boolean);
 
   return (
-    <footer className="relative overflow-hidden bg-[#061322] text-[#fff5df]">
+    <footer className="relative overflow-hidden border-t border-theme-border/30 bg-theme-footer-bg text-theme-footer-text">
       <div className="relative h-[120px] w-full overflow-hidden sm:h-[170px]">
         <Image
           src="/assets/art/earth-horizon.webp"
@@ -38,45 +38,45 @@ export function StoreFooter() {
           className="object-cover object-top opacity-80"
           aria-hidden="true"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#061322] via-transparent to-[#061322]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-theme-footer-bg via-transparent to-theme-footer-bg" />
         <div className="absolute inset-x-0 bottom-4 flex flex-col items-center px-4 text-center sm:bottom-8">
-          <p className="font-display text-[clamp(1.8rem,3.5vw,3rem)] leading-none text-[#f7dfa4]">
+          <p className="font-display text-[clamp(1.8rem,3.5vw,3rem)] leading-none text-theme-heading">
             Vasudhaiva Kutumbakam
           </p>
-          <p className="mt-2 text-[0.62rem] uppercase tracking-[0.32em] text-[#fff5df]/60 sm:text-[0.7rem]">
+          <p className="mt-2 text-[0.62rem] uppercase tracking-[0.32em] text-theme-footer-muted sm:text-[0.7rem]">
             The World Is One Family
           </p>
         </div>
       </div>
 
-      <div className="container-page relative grid gap-10 border-t border-[#c99a42]/28 py-12 md:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1.1fr_1fr] lg:gap-8 lg:py-16">
+      <div className="container-page relative grid gap-10 border-t border-theme-border/28 py-12 md:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1.1fr_1fr] lg:gap-8 lg:py-16">
         <div>
           <BrandLogo />
-          <p className="mt-5 max-w-sm text-sm leading-7 text-[#f5e5c8]/68">
+          <p className="mt-5 max-w-sm text-sm leading-7 text-theme-footer-muted">
             Traditional Indian agarbatti and dhupbatti, created for everyday rituals,
             quiet contemplation and the spaces that hold us together.
           </p>
-          <div className="mt-5 space-y-2.5 text-sm text-[#f5e5c8]/72">
+          <div className="mt-5 space-y-2.5 text-sm text-theme-footer-muted">
             {business.phone && (
-              <a href={`tel:${business.phone}`} className="flex items-start gap-2.5 hover:text-[#f7dfa4]">
-                <Phone size={15} className="mt-1 shrink-0 text-[#c99a42]" />
+              <a href={`tel:${business.phone}`} className="flex items-start gap-2.5 hover:text-theme-heading">
+                <Phone size={15} className="mt-1 shrink-0 text-theme-border" />
                 {business.phone}
               </a>
             )}
             {business.email && (
-              <a href={`mailto:${business.email}`} className="flex items-start gap-2.5 hover:text-[#f7dfa4]">
-                <Mail size={15} className="mt-1 shrink-0 text-[#c99a42]" />
+              <a href={`mailto:${business.email}`} className="flex items-start gap-2.5 hover:text-theme-heading">
+                <Mail size={15} className="mt-1 shrink-0 text-theme-border" />
                 {business.email}
               </a>
             )}
             {business.address && (
               <p className="flex items-start gap-2.5">
-                <MapPin size={15} className="mt-1 shrink-0 text-[#c99a42]" />
+                <MapPin size={15} className="mt-1 shrink-0 text-theme-border" />
                 {business.address}
               </p>
             )}
             {!business.phone && !business.email && (
-              <p className="max-w-xs text-[0.8rem] leading-6 text-[#f5e5c8]/55">
+              <p className="max-w-xs text-[0.8rem] leading-6 text-theme-footer-muted">
                 Contact details will be published once verified. Our enquiry desk is available
                 through the contact form.
               </p>
@@ -122,26 +122,26 @@ export function StoreFooter() {
         </FooterColumn>
       </div>
 
-      <div className="container-page flex flex-col gap-5 border-t border-[#c99a42]/18 py-6 text-[0.72rem] text-[#f5e5c8]/72 sm:flex-row sm:items-center sm:justify-between">
+      <div className="container-page flex flex-col gap-5 border-t border-theme-border/20 py-6 text-[0.72rem] text-theme-footer-muted sm:flex-row sm:items-center sm:justify-between">
         <p>
           © {year} Vasudhaiva. All rights reserved.{" "}
           <span className="hidden sm:inline">·</span>{" "}
-          <Link href="/policies/terms" className="hover:text-[#f7dfa4]">
+          <Link href="/policies/terms" className="hover:text-theme-heading">
             Terms
           </Link>{" "}
           ·{" "}
-          <Link href="/policies/privacy" className="hover:text-[#f7dfa4]">
+          <Link href="/policies/privacy" className="hover:text-theme-heading">
             Privacy
           </Link>
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[#f5e5c8]/68">Secure payments</span>
+          <span className="text-theme-footer-muted">Secure payments</span>
           {razorpayConfigured ? (
-            <span className="rounded border border-[#c99a42]/25 px-2 py-1 text-[#f5e5c8]/78">
+            <span className="rounded border border-theme-border/30 px-2 py-1 text-theme-footer-text">
               UPI · Cards · Net Banking via Razorpay
             </span>
           ) : (
-            <span className="rounded border border-[#c99a42]/25 px-2 py-1 text-[#f5e5c8]/72">
+            <span className="rounded border border-theme-border/30 px-2 py-1 text-theme-footer-muted">
               Payment gateway configuration pending
             </span>
           )}
@@ -154,8 +154,8 @@ export function StoreFooter() {
 function FooterColumn({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h2 className="font-display text-lg font-semibold tracking-wide text-[#f7dfa4]">{title}</h2>
-      <div className="mt-4 h-px w-9 bg-[#c99a42]/55" />
+      <h2 className="font-display text-lg font-semibold tracking-wide text-theme-heading">{title}</h2>
+      <div className="mt-4 h-px w-9 bg-theme-border/55" />
       <ul className="mt-4 space-y-0.5">{children}</ul>
     </div>
   );

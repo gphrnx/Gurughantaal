@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const publicPages = [
-  ["/", "Agarbatti &"],
+  ["/", "GURU GHANTAAL"],
   ["/fragrances", "Fragrances"],
   ["/about", "Essence"],
   ["/why-vasudhaiva", "Vasudhaiva"],

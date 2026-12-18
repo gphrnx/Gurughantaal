@@ -17,7 +17,7 @@ export function ToastRegion() {
         <div
           key={toast.id}
           role="status"
-          className="pointer-events-auto flex items-center gap-3 rounded-lg border border-[#c99a42]/40 bg-[#071728] px-4 py-3 text-sm text-[#fff5df] shadow-xl"
+          className="pointer-events-auto flex items-center gap-3 rounded-lg border border-theme-border/40 bg-theme-surface-dark px-4 py-3 text-sm text-theme-header-text shadow-xl"
         >
           {toast.tone === "success" ? (
             <CheckCircle2 size={18} className="shrink-0 text-[#e7b65a]" />

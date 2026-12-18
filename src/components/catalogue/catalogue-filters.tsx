@@ -129,8 +129,8 @@ export function CatalogueFilters({
                 className="field !min-h-[42px] !w-full !rounded-full !bg-[#fffaf0]/75 !py-0 text-[0.76rem] sm:!w-auto"
               >
                 <option value="all">All product types</option>
-                <option value="agarbatti">Agarbatti</option>
-                <option value="dhupbatti">Dhupbatti</option>
+                <option value="agarbatti">SUGANDHI</option>
+                <option value="dhupbatti">DHOOPBATTI</option>
               </select>
             </label>
             <label>

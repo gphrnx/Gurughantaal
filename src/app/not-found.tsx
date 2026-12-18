@@ -14,10 +14,10 @@ export default function NotFound() {
       <StoreHeader />
       <main className="cosmic relative flex flex-1 items-center justify-center overflow-hidden px-4 py-16 text-center">
       <div className="relative z-10 max-w-lg">
-        <LotusMark className="mx-auto h-12 w-20 text-[#d4a653]" />
-        <p className="mt-5 font-display text-[7rem] leading-none text-[#f7dfa4]">404</p>
-        <h1 className="mt-2 font-display text-3xl text-[#f5e5c8]">This path has faded into the incense smoke.</h1>
-        <p className="mt-3 text-sm leading-6 text-[#f5e5c8]/60">
+        <LotusMark className="mx-auto h-12 w-20 text-theme-border" />
+        <p className="mt-5 font-display text-[7rem] leading-none text-theme-heading">404</p>
+        <h1 className="mt-2 font-display text-3xl text-theme-heading">This path has faded into the incense smoke.</h1>
+        <p className="mt-3 text-sm leading-6 text-theme-body">
           The page you are looking for may have moved or no longer exists. Continue exploring the
           Vasudhaiva collection.
         </p>

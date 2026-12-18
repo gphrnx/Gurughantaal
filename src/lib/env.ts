@@ -83,7 +83,7 @@ export const emailConfigured = Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
 export const business = {
   name: "Vasudhaiva",
   legalName: "Vasudhaiva",
-  tagline: "Agarbatti & Dhupbatti",
+  tagline: "GURU GHANTAAL SUGANDHI & DHOOPBATTI",
   philosophy: "Vasudhaiva Kutumbakam",
   philosophyTranslation: "The World Is One Family",
   phone: env.NEXT_PUBLIC_CONTACT_PHONE?.trim() || null,
