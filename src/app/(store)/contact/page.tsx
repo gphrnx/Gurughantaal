@@ -118,14 +118,14 @@ export default async function ContactPage({ searchParams }: { searchParams?: Sea
                 <a
                   key={card.title}
                   href={card.href}
-                  className="block rounded-xl border border-[#c99a42]/45 bg-[#071728] p-4 transition hover:border-[#e7b65a] sm:p-5"
+                  className="block rounded-xl border border-theme-border/45 bg-theme-surface-dark p-4 transition hover:border-theme-border sm:p-5"
                 >
                   {content}
                 </a>
               ) : (
                 <div
                   key={card.title}
-                  className="rounded-xl border border-[#c99a42]/45 bg-[#071728] p-4 sm:p-5"
+                  className="rounded-xl border border-theme-border/45 bg-theme-surface-dark p-4 sm:p-5"
                 >
                   {content}
                 </div>
@@ -180,10 +180,10 @@ export default async function ContactPage({ searchParams }: { searchParams?: Sea
         <div className="relative -mt-24 pb-14 text-center sm:-mt-32 sm:pb-20">
           <div className="container-narrow px-4">
             <LotusMark className="mx-auto h-10 w-16 text-[#d4a653]" />
-            <p className="mt-4 font-display text-[clamp(2rem,4.6vw,3.7rem)] leading-none text-theme-heading">
+            <p className="mt-4 font-display text-[clamp(2rem,4.6vw,3.7rem)] leading-none text-[#f7dfa4]">
               Vasudhaiva Kutumbakam
             </p>
-            <p className="mt-2 text-[0.65rem] uppercase tracking-[0.3em] text-theme-body">
+            <p className="mt-2 text-[0.65rem] uppercase tracking-[0.3em] text-[#fff5df]/80">
               The World Is One Family
             </p>
             <Link href="/fragrances" className="btn-gold mt-6">
