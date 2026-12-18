@@ -281,7 +281,7 @@ function IconButton({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#fff5df]/82 transition hover:bg-white/5 hover:text-[#f7dfa4]",
+        "grid h-11 w-11 shrink-0 place-items-center rounded-full text-theme-header-muted transition hover:bg-theme-border-soft/30 hover:text-theme-heading",
         className,
       )}
       {...props}

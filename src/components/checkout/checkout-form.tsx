@@ -511,7 +511,9 @@ export function CheckoutForm({
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
         <div className="space-y-5">
           <fieldset className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
-            <legend className="px-1 font-display text-2xl text-[#061322]">Contact details</legend>
+            <div>
+              <legend className="font-display text-2xl text-[#061322]">Contact details</legend>
+            </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field label="Full name" error={errors.customerName?.message} htmlFor="customerName">
                 <input id="customerName" autoComplete="name" className="field" {...register("customerName")} />
@@ -539,7 +541,7 @@ export function CheckoutForm({
 
           <fieldset className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 font-display text-2xl text-[#061322]">Delivery address</legend>
+              <legend className="font-display text-2xl text-[#061322]">Delivery address</legend>
               <button
                 type="button"
                 onClick={copyContactToRecipient}
@@ -665,8 +667,10 @@ export function CheckoutForm({
           </fieldset>
 
           <fieldset className="rounded-xl border border-[#c99a42]/30 bg-[#fff9ec] p-5">
-            <legend className="px-1 font-display text-2xl text-[#061322]">Billing address</legend>
-            <label className="mt-2 flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#5c5548]">
+            <div>
+              <legend className="font-display text-2xl text-[#061322]">Billing address</legend>
+            </div>
+            <label className="mt-4 flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#5c5548]">
               <input
                 type="checkbox"
                 checked={billingSameAsShipping}

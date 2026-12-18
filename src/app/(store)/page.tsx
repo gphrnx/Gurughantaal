@@ -393,12 +393,6 @@ export default async function HomePage() {
               Shop All Fragrances
               <ArrowRight size={16} />
             </Link>
-            <p className="mt-9 font-display text-[clamp(2rem,4vw,3.5rem)] leading-none text-theme-heading">
-              Vasudhaiva Kutumbakam
-            </p>
-            <p className="mt-2 text-[0.64rem] uppercase tracking-[0.3em] text-theme-body">
-              The World Is One Family
-            </p>
           </div>
         </div>
       </section>

@@ -49,7 +49,7 @@ test.describe("Time-based automatic & manual theme switching", () => {
     await expect(html).toHaveAttribute("data-theme", "light");
   });
 
-  test("persists manual Light, Dark, and Auto preferences across reloads", async ({ page, isMobile }) => {
+  test("persists manual Light and Dark preferences across reloads", async ({ page, isMobile }) => {
     await page.clock.install({ time: new Date("2026-12-18T12:00:00") });
     await page.clock.resume();
     await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -60,17 +60,12 @@ test.describe("Time-based automatic & manual theme switching", () => {
 
     if (isMobile) {
       const compact = page.getByTestId("theme-toggle-compact");
-      await expect(compact).toHaveAttribute("aria-label", /Auto \(light\)/i);
-      await compact.click(); // Light
-      await expect(html).toHaveAttribute("data-theme-mode", "light");
-      await compact.click(); // Dark
+      await expect(compact).toHaveAttribute("data-theme-hydrated", "true");
+      await compact.click(); // Switch to Dark
     } else {
-      const darkBtn = page.locator('header [data-theme-option="dark"]');
-      await expect(page.locator('header [data-theme-option="auto"]')).toHaveAttribute(
-        "title",
-        /currently light/i,
-      );
-      await darkBtn.click();
+      const segmented = page.locator('header [data-testid="theme-toggle-segmented"]');
+      await expect(segmented).toHaveAttribute("data-theme-hydrated", "true");
+      await page.locator('header [data-theme-option="dark"]').click();
     }
 
     await expect(html).toHaveAttribute("data-theme", "dark");
@@ -81,18 +76,18 @@ test.describe("Time-based automatic & manual theme switching", () => {
     await expect(html).toHaveAttribute("data-theme", "dark");
     await expect(html).toHaveAttribute("data-theme-mode", "dark");
 
-    // Switch back to Auto
+    // Switch back to Light manually
     if (isMobile) {
       const compact = page.getByTestId("theme-toggle-compact");
-      await expect(compact).toHaveAttribute("aria-label", /Theme: Dark/i);
+      await expect(compact).toHaveAttribute("data-theme-hydrated", "true");
       await compact.click();
     } else {
-      const autoBtn = page.locator('header [data-theme-option="auto"]');
-      await expect(autoBtn).toHaveAttribute("aria-pressed", "false");
-      await autoBtn.click();
+      const segmented = page.locator('header [data-testid="theme-toggle-segmented"]');
+      await expect(segmented).toHaveAttribute("data-theme-hydrated", "true");
+      await page.locator('header [data-theme-option="light"]').click();
     }
     await expect(html).toHaveAttribute("data-theme", "light");
-    await expect(html).toHaveAttribute("data-theme-mode", "auto");
+    await expect(html).toHaveAttribute("data-theme-mode", "light");
   });
 
   test("renders cleanly without horizontal overflow in both themes", async ({ page }) => {

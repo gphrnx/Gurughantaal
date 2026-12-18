@@ -1,32 +1,23 @@
 "use client";
 
-import { Clock, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/theme/theme-provider";
-import type { ThemePreference } from "@/lib/theme";
+import type { ResolvedTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const options: Array<{
-  value: ThemePreference;
+  value: ResolvedTheme;
   label: string;
-  description: string;
   icon: typeof Sun;
 }> = [
   {
-    value: "auto",
-    label: "Auto",
-    description: "Automatic theme (Light 7 AM–7 PM, Dark 7 PM–7 AM)",
-    icon: Clock,
-  },
-  {
     value: "light",
-    label: "Light",
-    description: "Light theme (Royal Ivory)",
+    label: "Switch to Light theme",
     icon: Sun,
   },
   {
     value: "dark",
-    label: "Dark",
-    description: "Dark theme (Midnight Cosmic)",
+    label: "Switch to Dark theme",
     icon: Moon,
   },
 ];
@@ -38,38 +29,31 @@ export function ThemeToggle({
   variant?: "segmented" | "compact";
   className?: string;
 }) {
-  const { preference, resolvedTheme, mounted, setPreference } = useTheme();
-  const activePreference: ThemePreference = mounted ? preference : "auto";
+  const { resolvedTheme, mounted, setPreference } = useTheme();
+  const activeTheme: ResolvedTheme = mounted ? resolvedTheme : "light";
 
   if (variant === "compact") {
-    const order: ThemePreference[] = ["auto", "light", "dark"];
-    const nextPref = order[(order.indexOf(activePreference) + 1) % order.length];
-    const CurrentIcon =
-      activePreference === "auto"
-        ? Clock
-        : activePreference === "light"
-          ? Sun
-          : Moon;
-    const currentLabel =
-      activePreference === "auto"
-        ? `Theme: Auto (${mounted ? resolvedTheme : "scheduled"}). Switch to Light`
-        : activePreference === "light"
-          ? "Theme: Light. Switch to Dark"
-          : "Theme: Dark. Switch to Auto";
+    const nextTheme: ResolvedTheme = activeTheme === "light" ? "dark" : "light";
+    const CurrentIcon = activeTheme === "light" ? Sun : Moon;
+    const label =
+      activeTheme === "light"
+        ? "Light theme active. Switch to Dark theme"
+        : "Dark theme active. Switch to Light theme";
 
     return (
       <button
         type="button"
-        onClick={() => setPreference(nextPref)}
-        aria-label={currentLabel}
-        title={currentLabel}
+        onClick={() => setPreference(nextTheme)}
+        aria-label={label}
+        title={label}
         data-testid="theme-toggle-compact"
+        data-theme-hydrated={mounted ? "true" : "false"}
         className={cn(
           "grid h-10 w-10 shrink-0 place-items-center rounded-full border border-theme-border-soft text-theme-header-text transition hover:border-theme-border hover:bg-theme-border-soft/30",
           className,
         )}
       >
-        <CurrentIcon size={17} strokeWidth={1.7} />
+        <CurrentIcon size={17} strokeWidth={1.7} aria-hidden="true" />
       </button>
     );
   }
@@ -79,6 +63,7 @@ export function ThemeToggle({
       role="group"
       aria-label="Theme preference"
       data-testid="theme-toggle-segmented"
+      data-theme-hydrated={mounted ? "true" : "false"}
       className={cn(
         "inline-flex items-center rounded-full border border-theme-border-soft bg-theme-surface-dark/70 p-0.5 backdrop-blur-sm",
         className,
@@ -86,29 +71,24 @@ export function ThemeToggle({
     >
       {options.map((opt) => {
         const Icon = opt.icon;
-        const selected = activePreference === opt.value;
+        const selected = activeTheme === opt.value;
         return (
           <button
             key={opt.value}
             type="button"
             onClick={() => setPreference(opt.value)}
             aria-pressed={selected}
-            aria-label={opt.description}
-            title={
-              opt.value === "auto" && mounted
-                ? `${opt.description} — currently ${resolvedTheme}`
-                : opt.description
-            }
+            aria-label={opt.label}
+            title={opt.label}
             data-theme-option={opt.value}
             className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[0.72rem] font-medium transition-colors",
+              "grid h-8 w-8 place-items-center rounded-full transition-colors",
               selected
                 ? "bg-theme-primary text-theme-primary-text shadow-sm"
                 : "text-theme-header-muted hover:text-theme-header-text",
             )}
           >
-            <Icon size={13} strokeWidth={1.85} aria-hidden="true" />
-            <span>{opt.label}</span>
+            <Icon size={15} strokeWidth={1.85} aria-hidden="true" />
           </button>
         );
       })}
